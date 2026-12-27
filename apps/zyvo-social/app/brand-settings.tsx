@@ -125,8 +125,10 @@ export default function BrandSettingsScreen() {
         <View style={{ gap: 6 }}>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>{t.brand.language}</Text>
           <View style={styles.chipWrap}>
-            <Chip label="English" selected={defaultLanguage === 'en'} onPress={() => setDefaultLanguage('en')} />
             <Chip label="Português" selected={defaultLanguage === 'pt'} onPress={() => setDefaultLanguage('pt')} />
+            <Chip label="English" selected={defaultLanguage === 'en'} onPress={() => setDefaultLanguage('en')} />
+            <Chip label="Français" selected={defaultLanguage === 'fr'} onPress={() => setDefaultLanguage('fr')} />
+            <Chip label="Español" selected={defaultLanguage === 'es'} onPress={() => setDefaultLanguage('es')} />
           </View>
         </View>
 

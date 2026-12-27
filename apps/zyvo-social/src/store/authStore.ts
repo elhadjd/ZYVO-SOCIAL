@@ -224,6 +224,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setLanguage: async (lang: SupportedLanguage) => {
     await setSecureItem(LANG_KEY, lang);
     set({ language: lang });
+    if (get().token) {
+      apiClient.updateAccountLanguage(lang).catch(() => undefined);
+    }
   },
 
   setThemeMode: async (mode: ThemeMode) => {

@@ -47,6 +47,9 @@ export default function UnifiedAiStudioScreen() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [tone, setTone] = useState<ToneOfVoice>('friendly');
   const [language, setLanguage] = useState<SupportedLanguage>(appLang);
+  React.useEffect(() => {
+    setLanguage(appLang);
+  }, [appLang]);
   const [assistantMessage, setAssistantMessage] = useState('');
   const [assistantResult, setAssistantResult] = useState<AssistantResponse | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ message: string; topupUrl?: string } | null>(null);
@@ -297,8 +300,10 @@ export default function UnifiedAiStudioScreen() {
                   ))}
                 </View>
                 <View style={styles.chipWrap}>
-                  <Chip label="English" selected={language === 'en'} onPress={() => setLanguage('en')} />
                   <Chip label="Português" selected={language === 'pt'} onPress={() => setLanguage('pt')} />
+                  <Chip label="English" selected={language === 'en'} onPress={() => setLanguage('en')} />
+                  <Chip label="Français" selected={language === 'fr'} onPress={() => setLanguage('fr')} />
+                  <Chip label="Español" selected={language === 'es'} onPress={() => setLanguage('es')} />
                 </View>
               </View>
             ) : null}

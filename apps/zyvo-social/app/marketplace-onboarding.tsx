@@ -117,7 +117,10 @@ export default function MarketplaceOnboardingScreen() {
 
   const [shortDesc, setShortDesc] = useState('');
   const [fullDesc, setFullDesc] = useState('');
-  const [descLang, setDescLang] = useState<'pt' | 'en' | 'fr' | 'es'>('pt');
+  const [descLang, setDescLang] = useState<'pt' | 'en' | 'fr' | 'es'>(language);
+  useEffect(() => {
+    setDescLang(language);
+  }, [language]);
   const [rawAddress, setRawAddress] = useState('');
   const [serviceModel, setServiceModel] = useState<MarketplaceServiceModel>('physical_storefront');
   const [parsedAddress, setParsedAddress] = useState<MarketplaceAddressParseResponse | null>(null);

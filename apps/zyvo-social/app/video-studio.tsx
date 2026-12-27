@@ -122,7 +122,10 @@ export default function VideoStudioScreen() {
   const [duckOnSpeech, setDuckOnSpeech] = useState(true);
   const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
   const [burnInSubtitles, setBurnInSubtitles] = useState(false);
-  const [subtitleLang, setSubtitleLang] = useState('pt');
+  const [subtitleLang, setSubtitleLang] = useState<string>(language);
+  React.useEffect(() => {
+    setSubtitleLang(language);
+  }, [language]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 

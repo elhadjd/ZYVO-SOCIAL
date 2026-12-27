@@ -208,6 +208,13 @@ export class ZyvoSocialApiClient {
     return this.request<AuthMeResponse>('/auth/me');
   }
 
+  updateAccountLanguage(language: SupportedLanguage): Promise<{ ok: boolean; language: SupportedLanguage }> {
+    return this.request<{ ok: boolean; language: SupportedLanguage }>('/auth/language', {
+      method: 'PUT',
+      body: JSON.stringify({ language }),
+    });
+  }
+
   logout(): Promise<{ message: string }> {
     return this.request<{ message: string }>('/auth/logout', { method: 'POST' });
   }
