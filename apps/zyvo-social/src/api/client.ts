@@ -99,7 +99,7 @@ export class ZyvoSocialApiClient {
     return this.config.baseUrl.replace(/\/+$/, '');
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
     const token = this.config.getToken();
     const lang = this.config.getLanguage?.() ?? 'pt';
     const headers: Record<string, string> = {
@@ -116,10 +116,54 @@ export class ZyvoSocialApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${this.baseUrl}/api/v1/social${path}`, {
-      ...init,
-      headers,
-    });
+    const isLongRunning =
+      init.body instanceof FormData ||
+      path.startsWith('/ai/') ||
+      path.startsWith('/video-engine') ||
+      path.includes('/generate-');
+    const effectiveTimeoutMs = timeoutMs ?? (isLongRunning ? 60000 : 15000);
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller
+      ? setTimeout(() => controller.abort(), effectiveTimeoutMs)
+      : null;
+
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}/api/v1/social${path}`, {
+        ...init,
+        headers,
+        signal: init.signal ?? controller?.signal,
+      });
+    } catch (err) {
+      const isAbort =
+        (err instanceof Error && err.name === 'AbortError') ||
+        Boolean(controller?.signal.aborted);
+
+      const timeoutMessages: Record<SupportedLanguage, string> = {
+        pt: `Tempo limite excedido ao ligar ao servidor (${this.baseUrl}). Verifica a internet ou a URL da API.`,
+        en: `Connection to server timed out (${this.baseUrl}). Check your internet or API URL.`,
+        fr: `Délai d'attente dépassé vers le serveur (${this.baseUrl}). Vérifiez votre connexion ou l'URL API.`,
+        es: `Tiempo de espera agotado al conectar con el servidor (${this.baseUrl}). Revisa tu conexión o la URL API.`,
+      };
+
+      const networkMessages: Record<SupportedLanguage, string> = {
+        pt: `Não foi possível ligar ao servidor (${this.baseUrl}). Verifica se a API está ativa e acessível.`,
+        en: `Could not reach server (${this.baseUrl}). Check that the API is online and reachable.`,
+        fr: `Impossible de joindre le serveur (${this.baseUrl}). Vérifiez que l'API est en ligne.`,
+        es: `No se pudo conectar con el servidor (${this.baseUrl}). Verifica que la API esté activa.`,
+      };
+
+      throw new ApiError(
+        isAbort ? timeoutMessages[lang] : networkMessages[lang],
+        isAbort ? 408 : 0,
+        isAbort ? 'request_timeout' : 'network_error'
+      );
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+    }
 
     const text = await response.text();
     let json: Record<string, unknown> = {};
