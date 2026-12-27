@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZYVO Social — Galeria Premium Redesign (19 Telas · 390×844)</title>
+  <style>
+    :root { --bg:#F7F5F0; --surface:#FFFFFF; --ink:#121216; --muted:#57555E; --accent:#5E48FF; --coral:#FF5C39; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); padding:40px 24px 80px; }
+    header { max-width:1280px; margin:0 auto 36px; display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:16px; }
+    .pill { display:inline-block; background:var(--ink); color:#fff; font-size:11px; font-weight:700; letter-spacing:.08em; padding:6px 12px; border-radius:999px; margin-bottom:10px; }
+    h1 { margin:0; font-size:32px; letter-spacing:-.03em; }
+    p.sub { margin:6px 0 0; color:var(--muted); font-size:15px; }
+    .grid { max-width:1280px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:28px; }
+    .card { background:var(--surface); border-radius:24px; padding:16px; box-shadow:0 10px 28px rgba(14,13,18,.07); display:flex; flex-direction:column; gap:12px; }
+    .meta { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .num { background:#EFECFF; color:var(--accent); font-weight:700; font-size:12px; padding:4px 10px; border-radius:999px; }
+    .status { background:#E6F7F1; color:#059669; font-weight:600; font-size:11px; padding:4px 10px; border-radius:999px; }
+    .status.beta { background:#FFF0EC; color:var(--coral); }
+    .title { font-weight:700; font-size:16px; margin:0; }
+    .res { color:var(--muted); font-size:12px; margin:0; }
+    .phone { border-radius:20px; overflow:hidden; background:#121216; border:4px solid #121216; aspect-ratio:390/844; }
+    .phone img { width:100%; height:100%; object-fit:cover; display:block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <span class="pill">ZYVO SOCIAL · PREMIUM REDESIGN</span>
+      <h1>Galeria Completa — 19 Telas Mobile Reais</h1>
+      <p class="sub">Capturas reais renderizadas em viewport mobile 390 × 844 px com dados de demonstração coerentes.</p>
+    </div>
+  </header>
+  <main class="grid" id="gallery"></main>
+  <script>
+    const screens = [
+      ["01", "Login", "01_login.png", "Implementado"],
+      ["02", "Dashboard Inteligente", "02_dashboard.png", "Implementado"],
+      ["03", "Criar Conteúdo com IA", "03_create_ai.png", "Implementado"],
+      ["04", "Assistente de Marketing IA", "04_ai_assistant.png", "Implementado"],
+      ["05", "Image Studio", "05_image_studio.png", "Implementado"],
+      ["06", "Video Studio", "06_video_studio.png", "Beta / Arquitetura"],
+      ["07", "Editor Multiplataforma", "07_editor.png", "Implementado"],
+      ["08", "Preview Instagram", "08_preview_instagram.png", "Implementado"],
+      ["09", "Preview Facebook", "09_preview_facebook.png", "Implementado"],
+      ["10", "Preview Google Business", "10_preview_google.png", "Implementado"],
+      ["11", "Preview TikTok", "11_preview_tiktok.png", "Implementado"],
+      ["12", "Biblioteca de Conteúdo", "12_library.png", "Implementado"],
+      ["13", "Calendário Editorial", "13_calendar.png", "Implementado"],
+      ["14", "Histórico de Publicações", "14_history.png", "Implementado"],
+      ["15", "Contas Sociais", "15_accounts.png", "Implementado"],
+      ["16", "Identidade da Marca", "16_brand_settings.png", "Implementado"],
+      ["17", "Carteira de Créditos", "17_wallet.png", "Implementado"],
+      ["18", "AI Autopilot", "18_autopilot.png", "Implementado"],
+      ["19", "Definições & Estúdio", "19_settings.png", "Implementado"]
+    ];
+    const root = document.getElementById("gallery");
+    screens.forEach(([num, name, file, status]) => {
+      const isBeta = status.includes("Beta");
+      root.innerHTML += `
+        <article class="card">
+          <div class="meta">
+            <span class="num">#${num}</span>
+            <span class="status ${isBeta ? "beta" : ""}">${status}</span>
+          </div>
+          <h2 class="title">${name}</h2>
+          <p class="res">Resolução: 390 × 844 px · ${file}</p>
+          <div class="phone"><img src="./${file}" alt="${num} ${name}" loading="lazy" /></div>
+        </article>`;
+    });
+  </script>
+</body>
+</html>

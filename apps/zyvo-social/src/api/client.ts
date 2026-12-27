@@ -1,0 +1,791 @@
+import type {
+  AccountRelationshipsResponse,
+  AdaptationMode,
+  AiStatusResponse,
+  AiWelcomePayload,
+  AssetAutopilotPolicy,
+  AssistantResponse,
+  AuthCompany,
+  AuthMeResponse,
+  AuthUser,
+  AutopilotAutomationLevel,
+  AutopilotRunRecord,
+  AutopilotSetting,
+  BatchPublicationResponse,
+  BillingResult,
+  ConnectionAssistantResponse,
+  ContentFormat,
+  ContentPlatform,
+  ContentStatus,
+  CountryOption,
+  DashboardResponse,
+  LoginResponse,
+  OnboardingDraft,
+  OtpRequestResponse,
+  OtpVerifyResponse,
+  PaginatedResponse,
+  PlatformAdaptation,
+  PlatformPreviewItem,
+  ProductOption,
+  PromotionOption,
+  RegionOption,
+  SmartMediaAsset,
+  SocialAccount,
+  SocialAccountsResponse,
+  SocialBrandProfile,
+  SocialContent,
+  SocialContentAsset,
+  SocialPlatform,
+  SocialPublication,
+  SupportedLanguage,
+  ToneOfVoice,
+  ValidateDestinationsResponse,
+  WalletEstimate,
+  WalletSummary,
+} from '@zyvo/social-contracts';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly provider?: string;
+  readonly topupUrl?: string;
+  readonly validationErrors?: Record<string, string[]>;
+
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    provider?: string,
+    validationErrors?: Record<string, string[]>,
+    topupUrl?: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.provider = provider;
+    this.validationErrors = validationErrors;
+    this.topupUrl = topupUrl;
+  }
+
+  get isServiceUnavailable(): boolean {
+    return this.status === 503;
+  }
+
+  get isUnauthorized(): boolean {
+    return this.status === 401;
+  }
+
+  get isInsufficientBalance(): boolean {
+    return this.status === 402 || this.code === 'insufficient_wallet_balance';
+  }
+}
+
+export interface ApiClientConfig {
+  baseUrl: string;
+  getToken: () => string | null;
+  getLanguage?: () => SupportedLanguage;
+  onUnauthorized?: () => void;
+}
+
+export class ZyvoSocialApiClient {
+  private readonly config: ApiClientConfig;
+
+  constructor(config: ApiClientConfig) {
+    this.config = config;
+  }
+
+  get baseUrl(): string {
+    return this.config.baseUrl.replace(/\/+$/, '');
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const token = this.config.getToken();
+    const lang = this.config.getLanguage?.() ?? 'pt';
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Accept-Language': lang,
+      ...(init.headers as Record<string, string> | undefined),
+    };
+
+    if (!(init.body instanceof FormData) && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${this.baseUrl}/api/v1/social${path}`, {
+      ...init,
+      headers,
+    });
+
+    const text = await response.text();
+    let json: Record<string, unknown> = {};
+    if (text) {
+      try {
+        json = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        json = { message: text.slice(0, 200) };
+      }
+    }
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        this.config.onUnauthorized?.();
+      }
+      const message =
+        typeof json.message === 'string' && json.message
+          ? json.message
+          : `Request failed with status ${response.status}`;
+      throw new ApiError(
+        message,
+        response.status,
+        typeof json.code === 'string' ? json.code : undefined,
+        typeof json.provider === 'string' ? json.provider : undefined,
+        (json.errors as Record<string, string[]> | undefined) ?? undefined,
+        typeof json.topup_url === 'string' ? json.topup_url : undefined
+      );
+    }
+
+    return json as T;
+  }
+
+  // Auth
+  login(email: string, password: string, deviceName = 'zyvo-social-mobile'): Promise<LoginResponse> {
+    return this.request<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, device_name: deviceName }),
+    });
+  }
+
+  me(): Promise<AuthMeResponse> {
+    return this.request<AuthMeResponse>('/auth/me');
+  }
+
+  logout(): Promise<{ message: string }> {
+    return this.request<{ message: string }>('/auth/logout', { method: 'POST' });
+  }
+
+  // Dashboard
+  getDashboard(): Promise<DashboardResponse> {
+    return this.request<DashboardResponse>('/dashboard');
+  }
+
+  // Commercial Wallet (read-only balance, history, cost estimates)
+  getWallet(): Promise<{ data: WalletSummary }> {
+    return this.request<{ data: WalletSummary }>('/wallet');
+  }
+
+  estimateWalletCost(operation: string): Promise<{ data: WalletEstimate }> {
+    return this.request<{ data: WalletEstimate }>(`/wallet/estimate?operation=${encodeURIComponent(operation)}`);
+  }
+
+  // Brand Profile
+  getBrandProfile(): Promise<{ data: SocialBrandProfile }> {
+    return this.request<{ data: SocialBrandProfile }>('/brand-profile');
+  }
+
+  updateBrandProfile(payload: Partial<SocialBrandProfile>): Promise<{ data: SocialBrandProfile }> {
+    return this.request<{ data: SocialBrandProfile }>('/brand-profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // Products & Active Promotions
+  getProducts(search = ''): Promise<{ data: ProductOption[]; promotions?: PromotionOption[] }> {
+    const query = search ? `?search=${encodeURIComponent(search)}` : '';
+    return this.request<{ data: ProductOption[]; promotions?: PromotionOption[] }>(`/products${query}`);
+  }
+
+  // AI Studio & Marketing Assistant
+  getAiStatus(): Promise<AiStatusResponse> {
+    return this.request<AiStatusResponse>('/ai/status');
+  }
+
+  generateContent(payload: {
+    instruction?: string;
+    objective?: string;
+    business_description?: string;
+    product_id?: number | null;
+    product_name?: string;
+    target_audience?: string;
+    tone_of_voice?: ToneOfVoice;
+    language?: SupportedLanguage;
+    platform?: ContentPlatform;
+    target_platforms?: SocialPlatform[];
+    content_format?: ContentFormat;
+    hashtags?: string[];
+    call_to_action?: string;
+    idempotency_key?: string;
+  }): Promise<{ data: SocialContent; billing?: BillingResult }> {
+    return this.request<{ data: SocialContent; billing?: BillingResult }>('/ai/generate-content', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  generateImage(payload: {
+    prompt: string;
+    size?: string;
+    social_content_id?: number | null;
+    idempotency_key?: string;
+  }): Promise<{ data: SocialContentAsset; billing?: BillingResult }> {
+    return this.request<{ data: SocialContentAsset; billing?: BillingResult }>('/ai/generate-image', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  runAssistant(payload: {
+    message: string;
+    language?: SupportedLanguage;
+    product_id?: number | null;
+    idempotency_key?: string;
+  }): Promise<{ data: AssistantResponse; billing?: BillingResult }> {
+    return this.request<{ data: AssistantResponse; billing?: BillingResult }>('/ai/assistant', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // AI Autopilot
+  getAutopilot(): Promise<{ data: AutopilotSetting }> {
+    return this.request<{ data: AutopilotSetting }>('/autopilot');
+  }
+
+  updateAutopilot(payload: AutopilotSetting): Promise<{ data: AutopilotSetting }> {
+    return this.request<{ data: AutopilotSetting }>('/autopilot', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  generateAutopilotPlan(): Promise<{ data: AssistantResponse; billing?: BillingResult }> {
+    return this.request<{ data: AssistantResponse; billing?: BillingResult }>('/autopilot/generate-plan', {
+      method: 'POST',
+    });
+  }
+
+  // Content Library
+  listContents(params: { status?: ContentStatus; platform?: ContentPlatform; search?: string } = {}): Promise<
+    PaginatedResponse<SocialContent>
+  > {
+    const sp = new URLSearchParams();
+    if (params.status) sp.set('status', params.status);
+    if (params.platform) sp.set('platform', params.platform);
+    if (params.search) sp.set('search', params.search);
+    const qs = sp.toString();
+    return this.request<PaginatedResponse<SocialContent>>(`/contents${qs ? `?${qs}` : ''}`);
+  }
+
+  createContent(payload: {
+    title: string;
+    platform: ContentPlatform;
+    content_format: ContentFormat;
+    body: string;
+    hashtags?: string[];
+    call_to_action?: string;
+    language?: SupportedLanguage;
+    status?: 'draft' | 'ready';
+    asset_ids?: number[];
+  }): Promise<{ data: SocialContent }> {
+    return this.request<{ data: SocialContent }>('/contents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getContent(id: number): Promise<{ data: SocialContent }> {
+    return this.request<{ data: SocialContent }>(`/contents/${id}`);
+  }
+
+  updateContent(
+    id: number,
+    payload: Partial<Pick<SocialContent, 'title' | 'body' | 'hashtags' | 'call_to_action' | 'platform' | 'content_format' | 'status'>> & {
+      platform_adaptations?: Partial<Record<SocialPlatform, PlatformAdaptation>>;
+      asset_ids?: number[];
+    }
+  ): Promise<{ data: SocialContent }> {
+    return this.request<{ data: SocialContent }>(`/contents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteContent(id: number): Promise<{ message: string }> {
+    return this.request<{ message: string }>(`/contents/${id}`, { method: 'DELETE' });
+  }
+
+  previewContent(id: number, platform?: SocialPlatform): Promise<{ content_id: number; previews: Record<SocialPlatform, PlatformPreviewItem> }> {
+    return this.request(`/contents/${id}/preview`, {
+      method: 'POST',
+      body: JSON.stringify(platform ? { platform } : {}),
+    });
+  }
+
+  // Assets
+  listAssets(assetType?: 'image' | 'video'): Promise<PaginatedResponse<SocialContentAsset>> {
+    const qs = assetType ? `?asset_type=${assetType}` : '';
+    return this.request<PaginatedResponse<SocialContentAsset>>(`/assets${qs}`);
+  }
+
+  uploadAsset(file: { uri: string; name: string; type: string }, socialContentId?: number): Promise<{ data: SocialContentAsset }> {
+    const form = new FormData();
+    form.append('file', file as unknown as Blob);
+    if (socialContentId) {
+      form.append('social_content_id', String(socialContentId));
+    }
+    return this.request<{ data: SocialContentAsset }>('/assets/upload', {
+      method: 'POST',
+      body: form,
+    });
+  }
+
+  getAssetFileUrl(assetId: number): string {
+    return `${this.baseUrl}/api/v1/social/assets/${assetId}/file`;
+  }
+
+  // Social Accounts
+  getAccounts(): Promise<SocialAccountsResponse> {
+    return this.request<SocialAccountsResponse>('/accounts');
+  }
+
+  syncExistingAccounts(): Promise<{ synced_counts: Record<string, number>; accounts: SocialAccountsResponse['accounts'] }> {
+    return this.request('/accounts/sync', { method: 'POST' });
+  }
+
+  startOAuth(platform: SocialPlatform): Promise<{
+    configured: boolean;
+    platform: SocialPlatform;
+    authorization_url?: string;
+    required_scopes?: string[];
+    message?: string;
+  }> {
+    return this.request(`/accounts/${platform}/oauth/start`, { method: 'POST' });
+  }
+
+  disconnectAccount(accountId: number): Promise<{ message: string }> {
+    return this.request(`/accounts/${accountId}`, { method: 'DELETE' });
+  }
+
+  // Publications
+  listPublications(params: { view?: 'calendar' | 'history'; status?: string; platform?: SocialPlatform } = {}): Promise<
+    PaginatedResponse<SocialPublication>
+  > {
+    const sp = new URLSearchParams();
+    if (params.view) sp.set('view', params.view);
+    if (params.status) sp.set('status', params.status);
+    if (params.platform) sp.set('platform', params.platform);
+    const qs = sp.toString();
+    return this.request<PaginatedResponse<SocialPublication>>(`/publications${qs ? `?${qs}` : ''}`);
+  }
+
+  createPublication(payload: {
+    social_content_id: number;
+    social_account_id: number;
+    scheduled_at?: string | null;
+    timezone?: string;
+    idempotency_key?: string;
+  }): Promise<{ data: SocialPublication }> {
+    return this.request<{ data: SocialPublication }>('/publications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  batchPublish(payload: {
+    social_content_id: number;
+    social_account_ids: number[];
+    scheduled_at?: string | null;
+    timezone?: string;
+    adaptation_mode?: AdaptationMode;
+    idempotency_key?: string;
+  }): Promise<BatchPublicationResponse & { overall_status?: string; summary?: { requested: number; accepted: number; failed: number } }> {
+    return this.request('/publications/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  validateDestinations(payload: {
+    social_content_id: number;
+    social_account_ids: number[];
+    adaptation_mode?: AdaptationMode;
+  }): Promise<ValidateDestinationsResponse> {
+    return this.request<ValidateDestinationsResponse>('/publications/validate-destinations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getAccountRelationships(): Promise<AccountRelationshipsResponse> {
+    return this.request<AccountRelationshipsResponse>('/accounts/relationships');
+  }
+
+  refreshAccount(accountId: number): Promise<{ data: SocialAccount }> {
+    return this.request<{ data: SocialAccount }>(`/accounts/${accountId}/refresh`, {
+      method: 'POST',
+    });
+  }
+
+  askConnectionAssistant(message: string, locale: SupportedLanguage = 'pt'): Promise<ConnectionAssistantResponse> {
+    return this.request<ConnectionAssistantResponse>('/accounts/assistant', {
+      method: 'POST',
+      body: JSON.stringify({ message, locale }),
+    });
+  }
+
+  cancelPublication(publicationId: number): Promise<{ data: SocialPublication }> {
+    return this.request<{ data: SocialPublication }>(`/publications/${publicationId}/cancel`, {
+      method: 'POST',
+    });
+  }
+
+  retryPublication(publicationId: number): Promise<{ data: SocialPublication }> {
+    return this.request<{ data: SocialPublication }>(`/publications/${publicationId}/retry`, {
+      method: 'POST',
+    });
+  }
+
+  // Zero-friction OTP Auth & Guided Business Onboarding
+  requestOtp(email: string, locale: SupportedLanguage = 'pt'): Promise<OtpRequestResponse> {
+    return this.request<OtpRequestResponse>('/auth/otp/request', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), locale }),
+    });
+  }
+
+  verifyOtp(email: string, code: string, deviceName = 'zyvo-social-mobile'): Promise<OtpVerifyResponse> {
+    return this.request<OtpVerifyResponse>('/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), code: code.trim(), device_name: deviceName }),
+    });
+  }
+
+  selectCompany(onboardingToken: string, companyId: number): Promise<OtpVerifyResponse> {
+    return this.request<OtpVerifyResponse>('/auth/select-company', {
+      method: 'POST',
+      body: JSON.stringify({ onboarding_token: onboardingToken, company_id: companyId }),
+    });
+  }
+
+  getOnboardingSession(token: string): Promise<{
+    onboarding_token: string;
+    email: string;
+    status: string;
+    current_step: string;
+    draft: OnboardingDraft;
+  }> {
+    return this.request(`/onboarding/${encodeURIComponent(token)}`);
+  }
+
+  saveOnboardingDraft(
+    token: string,
+    draft: OnboardingDraft
+  ): Promise<{ onboarding_token: string; current_step: string; draft: OnboardingDraft }> {
+    return this.request(`/onboarding/${encodeURIComponent(token)}/draft`, {
+      method: 'PUT',
+      body: JSON.stringify(draft),
+    });
+  }
+
+  completeBusinessRegistration(
+    token: string,
+    payload: OnboardingDraft & { business_name: string; business_category: string; idempotency_key: string }
+  ): Promise<{
+    ok: boolean;
+    idempotent_replay: boolean;
+    token: string;
+    token_type: 'Bearer';
+    user: AuthUser;
+    company: AuthCompany;
+    brand_profile: SocialBrandProfile;
+    ai_welcome: AiWelcomePayload;
+  }> {
+    return this.request(`/onboarding/${encodeURIComponent(token)}/complete`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getCountries(): Promise<{ countries: CountryOption[] }> {
+    return this.request<{ countries: CountryOption[] }>('/onboarding/countries');
+  }
+
+  getRegions(countryCode: string): Promise<{ country_code: string; regions: RegionOption[] }> {
+    return this.request<{ country_code: string; regions: RegionOption[] }>(
+      `/onboarding/countries/${encodeURIComponent(countryCode)}/regions`
+    );
+  }
+
+  getAiWelcome(): Promise<AiWelcomePayload> {
+    return this.request<AiWelcomePayload>('/onboarding/ai-welcome');
+  }
+
+  // Smart Media Library & Media Processing
+  updateAssetMetadata(
+    assetId: number,
+    patch: {
+      category?: string;
+      collection_name?: string;
+      tags?: string[];
+      is_favorite?: boolean;
+      is_archived?: boolean;
+      autopilot_policy?: AssetAutopilotPolicy;
+      max_reuse_limit?: number;
+    }
+  ): Promise<{ data: SmartMediaAsset }> {
+    return this.request<{ data: SmartMediaAsset }>(`/assets/${assetId}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  analyzeAsset(assetId: number, force = false): Promise<{ data: SmartMediaAsset }> {
+    return this.request<{ data: SmartMediaAsset }>(`/assets/${assetId}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    });
+  }
+
+  adaptImageAsset(assetId: number, preset: '1:1' | '4:5' | '9:16' | '1.91:1'): Promise<{ data: SmartMediaAsset }> {
+    return this.request<{ data: SmartMediaAsset }>(`/assets/${assetId}/adapt`, {
+      method: 'POST',
+      body: JSON.stringify({ preset }),
+    });
+  }
+
+  // 3-Tier Content Autopilot Controls & Audit Log
+  pauseAutopilot(): Promise<{ data: AutopilotSetting; message: string }> {
+    return this.request('/autopilot/pause', { method: 'POST' });
+  }
+
+  resumeAutopilot(): Promise<{ data: AutopilotSetting; message: string }> {
+    return this.request('/autopilot/resume', { method: 'POST' });
+  }
+
+  runAutopilotCycle(contentId: number, idempotencyKey?: string): Promise<{ decision: string; run: AutopilotRunRecord }> {
+    return this.request('/autopilot/run', {
+      method: 'POST',
+      body: JSON.stringify({ social_content_id: contentId, idempotency_key: idempotencyKey }),
+    });
+  }
+
+  getAutopilotRuns(): Promise<{ data: AutopilotRunRecord[] }> {
+    return this.request<{ data: AutopilotRunRecord[] }>('/autopilot/runs');
+  }
+
+  // AI Business Onboarding & Automatic Marketplace Profile Setup
+  getMarketplaceCategories(): Promise<{ categories: import('@zyvo/social-contracts').MarketplaceCategoryItem[] }> {
+    return this.request('/marketplace/categories');
+  }
+
+  getMarketplaceProfile(): Promise<{ profile: import('@zyvo/social-contracts').MarketplaceProfilePayload }> {
+    return this.request('/marketplace/profile');
+  }
+
+  updateMarketplaceProfile(
+    patch: Record<string, unknown>
+  ): Promise<{ profile: import('@zyvo/social-contracts').MarketplaceProfilePayload }> {
+    return this.request('/marketplace/profile', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  generateMarketplaceDescription(payload: {
+    language?: 'pt' | 'en' | 'fr' | 'es';
+    industry?: string;
+    force_overwrite?: boolean;
+  } = {}): Promise<{
+    ok: boolean;
+    ai_generated: boolean;
+    provider: string;
+    model: string;
+    profile: import('@zyvo/social-contracts').MarketplaceProfilePayload;
+  }> {
+    return this.request('/marketplace/generate-description', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  searchMarketplacePlaces(params: {
+    q: string;
+    country?: string;
+    language?: 'pt' | 'en' | 'fr' | 'es';
+    session_token?: string;
+  }): Promise<import('@zyvo/social-contracts').GooglePlacesAutocompleteResponse> {
+    const qs = new URLSearchParams({ q: params.q });
+    if (params.country) qs.set('country', params.country);
+    if (params.language) qs.set('language', params.language);
+    if (params.session_token) qs.set('session_token', params.session_token);
+    return this.request(`/marketplace/places/autocomplete?${qs.toString()}`);
+  }
+
+  getMarketplacePlaceDetails(params: {
+    place_id: string;
+    language?: 'pt' | 'en' | 'fr' | 'es';
+    session_token?: string;
+  }): Promise<import('@zyvo/social-contracts').GooglePlaceDetailsResponse> {
+    const qs = new URLSearchParams({ place_id: params.place_id });
+    if (params.language) qs.set('language', params.language);
+    if (params.session_token) qs.set('session_token', params.session_token);
+    return this.request(`/marketplace/places/details?${qs.toString()}`);
+  }
+
+  searchOnboardingPlaces(params: {
+    q: string;
+    country?: string;
+    language?: 'pt' | 'en' | 'fr' | 'es';
+    session_token?: string;
+  }): Promise<import('@zyvo/social-contracts').GooglePlacesAutocompleteResponse> {
+    const qs = new URLSearchParams({ q: params.q });
+    if (params.country) qs.set('country', params.country);
+    if (params.language) qs.set('language', params.language);
+    if (params.session_token) qs.set('session_token', params.session_token);
+    return this.request(`/onboarding/places/autocomplete?${qs.toString()}`);
+  }
+
+  getOnboardingPlaceDetails(params: {
+    place_id: string;
+    language?: 'pt' | 'en' | 'fr' | 'es';
+    session_token?: string;
+  }): Promise<import('@zyvo/social-contracts').GooglePlaceDetailsResponse> {
+    const qs = new URLSearchParams({ place_id: params.place_id });
+    if (params.language) qs.set('language', params.language);
+    if (params.session_token) qs.set('session_token', params.session_token);
+    return this.request(`/onboarding/places/details?${qs.toString()}`);
+  }
+
+  parseMarketplaceAddress(payload: {
+    address?: string;
+    country?: string;
+    service_model?: import('@zyvo/social-contracts').MarketplaceServiceModel;
+    place_id?: string;
+    language?: 'pt' | 'en' | 'fr' | 'es';
+  }): Promise<import('@zyvo/social-contracts').MarketplaceAddressParseResponse> {
+    return this.request('/marketplace/parse-address', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  parseMarketplaceHours(
+    text: string,
+    language: 'pt' | 'en' | 'fr' | 'es' = 'pt'
+  ): Promise<import('@zyvo/social-contracts').MarketplaceHoursParseResponse> {
+    return this.request('/marketplace/parse-hours', {
+      method: 'POST',
+      body: JSON.stringify({ text, language }),
+    });
+  }
+
+  syncMarketplaceCatalog(): Promise<{
+    catalog: import('@zyvo/social-contracts').MarketplaceProfilePayload['catalog'];
+    completeness: import('@zyvo/social-contracts').MarketplaceCompleteness;
+  }> {
+    return this.request('/marketplace/sync-catalog', { method: 'POST' });
+  }
+
+  applyMarketplaceCommercialSync(payload: {
+    fields?: string[];
+    overwrite_owner_edited?: boolean;
+  } = {}): Promise<{
+    applied_fields: string[];
+    skipped_protected_fields: string[];
+    profile: import('@zyvo/social-contracts').MarketplaceProfilePayload;
+  }> {
+    return this.request('/marketplace/sync-changes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  toggleMarketplaceSyncPause(paused: boolean): Promise<{
+    auto_sync_enabled: boolean;
+    auto_sync_paused_at: string | null;
+  }> {
+    return this.request('/marketplace/sync-pause', {
+      method: 'POST',
+      body: JSON.stringify({ paused }),
+    });
+  }
+
+  activateMarketplaceProfile(payload: {
+    confirm_public_publication: boolean;
+    visibility?: Record<string, boolean>;
+  }): Promise<{
+    ok: boolean;
+    status: 'published';
+    profile: import('@zyvo/social-contracts').MarketplaceProfilePayload;
+  }> {
+    return this.request('/marketplace/activate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // Global AI Video Intelligence & Server-Side Editing Engine
+  getVideoEngineCapabilities(): Promise<{
+    ffmpeg_available: boolean;
+    ffprobe_available: boolean;
+    openai_configured: boolean;
+    edit_modes: string[];
+    aspect_ratios: string[];
+    music_moods: string[];
+    approved_music_tracks: Array<{ id: number; title: string; artist: string | null; mood: string; license_type: string; duration_seconds: number }>;
+  }> {
+    return this.request('/video-engine/capabilities');
+  }
+
+  estimateVideoAnalysisCost(
+    depth: import('@zyvo/social-contracts').VideoAnalysisDepth = 'standard'
+  ): Promise<import('@zyvo/social-contracts').VideoCreditEstimate> {
+    return this.request(`/video-engine/estimate?depth=${encodeURIComponent(depth)}`);
+  }
+
+  listVideoJobs(): Promise<{ data: import('@zyvo/social-contracts').VideoJobRecord[] }> {
+    return this.request('/video-engine/jobs');
+  }
+
+  analyzeVideoJob(uuid: string, forceRefresh = false): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
+    return this.request(`/video-engine/jobs/${encodeURIComponent(uuid)}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ force_refresh: forceRefresh }),
+    });
+  }
+
+  updateVideoPlan(
+    uuid: string,
+    payload: Record<string, unknown>
+  ): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
+    return this.request(`/video-engine/jobs/${encodeURIComponent(uuid)}/plan`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  renderVideoJob(uuid: string): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
+    return this.request(`/video-engine/jobs/${encodeURIComponent(uuid)}/render`, {
+      method: 'POST',
+    });
+  }
+
+  cancelVideoJob(uuid: string): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
+    return this.request(`/video-engine/jobs/${encodeURIComponent(uuid)}/cancel`, {
+      method: 'POST',
+    });
+  }
+
+  retryVideoJob(uuid: string): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
+    return this.request(`/video-engine/jobs/${encodeURIComponent(uuid)}/retry`, {
+      method: 'POST',
+    });
+  }
+}
+
+

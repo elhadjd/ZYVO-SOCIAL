@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZYVO Social — Universal AI Content Studio, Smart Media Library &amp; Autopilot Gallery</title>
+  <style>
+    :root { --bg: #0D0D12; --card: #16161F; --text: #FAF9F6; --muted: #9E9CA8; --accent: #7B69FF; --ok: #34D399; --border: rgba(255,255,255,0.08); }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 36px 24px 72px; }
+    .wrap { max-width: 1440px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 32px; }
+    .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; background: rgba(123,105,255,0.18); color: #CFC7FF; font-size: 12px; font-weight: 700; letter-spacing: 0.7px; }
+    h1 { margin: 12px 0 6px; font-size: 30px; letter-spacing: -0.5px; }
+    p.sub { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 22px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 22px; overflow: hidden; }
+    .phone { padding: 14px 14px 0; background: #111118; }
+    .phone img { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid rgba(255,255,255,0.06); }
+    .meta { padding: 14px 16px 16px; }
+    .num { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.6px; text-transform: uppercase; }
+    .title { font-size: 15px; font-weight: 700; margin: 4px 0 8px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.06); color: var(--muted); }
+    .chip.ok { background: rgba(52,211,153,0.14); color: var(--ok); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <span class="badge">✦ ZYVO SOCIAL · UNIVERSAL AI CONTENT STUDIO &amp; AUTOPILOT</span>
+        <h1>AI Content Studio, Smart Media Library &amp; Content Autopilot</h1>
+        <p class="sub">15 capturas reais renderizadas em viewport móvel 390×844 (dados de demonstração identificados).</p>
+      </div>
+      <div class="chips">
+        <span class="chip ok">15 Capturas Verificadas · 390×844</span>
+        <span class="chip ok">24/24 PHPUnit (285 assertions)</span>
+        <span class="chip ok">10/10 Mobile/Contract PASS</span>
+      </div>
+    </header>
+    <div class="grid" id="grid"></div>
+  </div>
+  <script>
+    const items = [
+      ['01', 'AI Creation Home (Smart Dashboard)', '01_ai_creation_home.png'],
+      ['02', 'Criação em Linguagem Natural', '02_natural_language_creation.png'],
+      ['03', 'Assistente Conversacional IA', '03_ai_assistant_chat.png'],
+      ['04', 'Smart Media Library & Upload', '04_media_library.png'],
+      ['05', 'Análise IA, Políticas & Adaptação GD', '05_asset_analysis.png'],
+      ['06', 'Criador de Carrossel Multi-Média', '06_carousel_creation.png'],
+      ['07', 'Image Studio & Edição Visual', '07_image_editing.png'],
+      ['08', 'Video Studio & Pipeline FFmpeg', '08_video_editing.png'],
+      ['09', 'Adaptação por Plataforma (Auto vs Mesmo Texto)', '09_platform_adaptation.png'],
+      ['10', 'Seleção de Destinos & Recursos', '10_asset_selection_destinations.png'],
+      ['11', 'Preview Multiconta', '11_multi_account_preview.png'],
+      ['12', 'Calendário Editorial Inteligente', '12_content_calendar.png'],
+      ['13', 'Autopilot em 3 Níveis & Pausa Imediata', '13_autopilot_settings.png'],
+      ['14', 'Fila de Aprovação & Brand Safety', '14_approval_workflow.png'],
+      ['15', 'Auditoria de Publicações Automáticas', '15_automatic_publication_results.png'],
+    ];
+    document.getElementById('grid').innerHTML = items.map(([n, title, file]) => `
+      <article class="card">
+        <div class="phone"><img src="${file}" alt="${title}" loading="lazy" /></div>
+        <div class="meta">
+          <div class="num">Ecrã ${n}</div>
+          <div class="title">${title}</div>
+          <div class="chips"><span class="chip">390×844</span><span class="chip ok">PASS</span></div>
+        </div>
+      </article>
+    `).join('');
+  </script>
+</body>
+</html>

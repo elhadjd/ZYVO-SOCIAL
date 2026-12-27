@@ -1,0 +1,10 @@
+{
+  "name": "zyvo-social-monorepo",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev:social": "pnpm --filter @zyvo/social start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}

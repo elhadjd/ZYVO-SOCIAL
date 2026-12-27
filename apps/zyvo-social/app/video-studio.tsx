@@ -1,0 +1,1008 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as ImagePicker from 'expo-image-picker';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Captions,
+  CheckCircle2,
+  Clock,
+  Film,
+  Layers,
+  Music2,
+  Play,
+  RefreshCw,
+  Scissors,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Upload,
+  Wallet,
+  XCircle,
+} from 'lucide-react-native';
+import type {
+  VideoAnalysisDepth,
+  VideoEditMode,
+  VideoJobRecord,
+} from '@zyvo/social-contracts';
+import { ApiError } from '../src/api/client';
+import { Button, Card, Chip, Input, Screen, StatusBadge } from '../src/components/ui';
+import { getDictionary } from '../src/i18n/translations';
+import { apiClient, useAuthStore } from '../src/store/authStore';
+import { radius, shadows, spacing, typography } from '../src/theme/tokens';
+import { useTheme } from '../src/theme/useTheme';
+
+const STAGE_VISUAL = require('../assets/demo/coldbrew.jpg');
+
+type VideoTab =
+  | 'upload'
+  | 'analyzing'
+  | 'results'
+  | 'timeline'
+  | 'cuts'
+  | 'preferences'
+  | 'music'
+  | 'subtitles'
+  | 'rendering'
+  | 'preview'
+  | 'outputs'
+  | 'estimate'
+  | 'insufficient'
+  | 'error';
+
+const VIDEO_TAB_IDS: VideoTab[] = [
+  'upload',
+  'analyzing',
+  'results',
+  'timeline',
+  'cuts',
+  'preferences',
+  'music',
+  'subtitles',
+  'rendering',
+  'preview',
+  'outputs',
+  'estimate',
+  'insufficient',
+  'error',
+];
+
+const EDIT_MODES: Array<{ id: VideoEditMode; label: string; desc: string }> = [
+  { id: 'smart_edit', label: 'Smart Edit', desc: 'AI selects optimal cuts, audio, and pacing.' },
+  { id: 'social_media_short', label: 'Social Short', desc: 'Extracts top moments for Reels & TikTok.' },
+  { id: 'professional_edit', label: 'Professional Edit', desc: 'Structured scenes, subtitles, and branding.' },
+  { id: 'highlights', label: 'Highlights', desc: 'Extracts key moments into short clips.' },
+  { id: 'platform_adaptation', label: 'Platform Adaptation', desc: 'Generates optimized 9:16, 1:1 & 16:9 versions.' },
+  { id: 'custom_edit', label: 'Custom Edit', desc: 'Describe desired changes in natural language.' },
+];
+
+const DEPTHS: Array<{ id: VideoAnalysisDepth; label: string; desc: string }> = [
+  { id: 'basic', label: 'Basic', desc: 'Metadata + 3 frames' },
+  { id: 'standard', label: 'Standard', desc: 'Scenes + Whisper + EDL Plan' },
+  { id: 'deep', label: 'Deep Analysis', desc: '10 frames + detailed temporal analysis' },
+];
+
+const MUSIC_MOODS = ['instrumental', 'energetic', 'calm', 'corporate', 'promotional'] as const;
+const FORMATS: Array<'9:16' | '1:1' | '16:9' | '4:5'> = ['9:16', '1:1', '16:9', '4:5'];
+
+export default function VideoStudioScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const { colors } = useTheme();
+  const language = useAuthStore((s) => s.language);
+  const t = getDictionary(language);
+  const ve = t.videoEngine;
+  const qc = useQueryClient();
+
+  const TABS = VIDEO_TAB_IDS.map((id) => ({ id, label: ve.tabs[id] }));
+
+  const initialTab = (
+    params.tab && TABS.some((item) => item.id === params.tab) ? params.tab : 'upload'
+  ) as VideoTab;
+
+  const [tab, setTab] = useState<VideoTab>(initialTab);
+  const [depth, setDepth] = useState<VideoAnalysisDepth>('standard');
+  const [mode, setMode] = useState<VideoEditMode>('smart_edit');
+  const [selectedFormats, setSelectedFormats] = useState<Array<'9:16' | '1:1' | '16:9' | '4:5'>>(['9:16', '1:1']);
+  const [customPrompt, setCustomPrompt] = useState('Mantém os momentos do espresso a ser servido e adiciona legendas curtas em português.');
+  const [addMusic, setAddMusic] = useState(true);
+  const [musicMood, setMusicMood] = useState<(typeof MUSIC_MOODS)[number]>('instrumental');
+  const [preserveOriginalAudio, setPreserveOriginalAudio] = useState(true);
+  const [duckOnSpeech, setDuckOnSpeech] = useState(true);
+  const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
+  const [burnInSubtitles, setBurnInSubtitles] = useState(false);
+  const [subtitleLang, setSubtitleLang] = useState('pt');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const capQuery = useQuery({
+    queryKey: ['video-engine-capabilities'],
+    queryFn: () => apiClient.getVideoEngineCapabilities(),
+  });
+
+  const estimateQuery = useQuery({
+    queryKey: ['video-engine-estimate', depth],
+    queryFn: () => apiClient.estimateVideoAnalysisCost(depth),
+  });
+
+  const jobsQuery = useQuery({
+    queryKey: ['video-engine-jobs'],
+    queryFn: () => apiClient.listVideoJobs(),
+  });
+
+  const activeJob: VideoJobRecord | undefined = jobsQuery.data?.data?.[0];
+  const estimate = estimateQuery.data;
+  const caps = capQuery.data;
+
+  const uploadMutation = useMutation({
+    mutationFn: async () => {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['videos'],
+        quality: 0.9,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return null;
+      const asset = picked.assets[0];
+      return apiClient.uploadAsset({
+        uri: asset.uri,
+        name: asset.fileName || `video_${Date.now()}.mp4`,
+        type: asset.mimeType || 'video/mp4',
+      });
+    },
+    onSuccess: (res) => {
+      if (res) {
+        setFeedback('Vídeo carregado em armazenamento privado. Pronto para análise IA.');
+        void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
+      }
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Erro no upload.'),
+  });
+
+  const analyzeMutation = useMutation({
+    mutationFn: () => apiClient.analyzeVideoJob(activeJob?.uuid ?? 'demo-job-1'),
+    onSuccess: () => {
+      setErrorMsg(null);
+      setFeedback('Análise IA concluída e plano EDL validado.');
+      void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
+      setTab('results');
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 402) {
+        setTab('insufficient');
+      } else {
+        setErrorMsg(err instanceof ApiError ? err.message : 'Falha na análise IA.');
+      }
+    },
+  });
+
+  const savePlanMutation = useMutation({
+    mutationFn: () =>
+      apiClient.updateVideoPlan(activeJob?.uuid ?? 'demo-job-1', {
+        edit_mode: mode,
+        target_formats: selectedFormats,
+        audio_preferences: {
+          add_music: addMusic,
+          music_mood: musicMood,
+          preserve_original_audio: preserveOriginalAudio,
+          duck_on_speech: duckOnSpeech,
+        },
+        subtitle_preferences: {
+          enabled: subtitlesEnabled,
+          burn_in: burnInSubtitles,
+          generate_srt: true,
+          language: subtitleLang,
+        },
+      }),
+    onSuccess: () => {
+      setFeedback('Plano de edição (EDL) atualizado e validado no servidor.');
+      void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
+    },
+  });
+
+  const renderMutation = useMutation({
+    mutationFn: () => apiClient.renderVideoJob(activeJob?.uuid ?? 'demo-job-1'),
+    onSuccess: () => {
+      setFeedback('Renderização FFmpeg concluída e validada com FFprobe.');
+      void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
+      setTab('outputs');
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Erro na renderização.'),
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: () => apiClient.retryVideoJob(activeJob?.uuid ?? 'demo-job-1'),
+    onSuccess: () => {
+      setFeedback('Retry idempotente executado sem cobrança duplicada de créditos IA.');
+      void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
+    },
+  });
+
+  const toggleFormat = (fmt: '9:16' | '1:1' | '16:9' | '4:5') => {
+    setSelectedFormats((prev) =>
+      prev.includes(fmt) ? (prev.length > 1 ? prev.filter((f) => f !== fmt) : prev) : [...prev, fmt]
+    );
+  };
+
+  return (
+    <Screen scroll={false} noPadding>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <Pressable
+          onPress={() => router.back()}
+          style={[styles.backBtn, { backgroundColor: colors.surfaceSubtle }]}
+          accessibilityLabel="Voltar"
+        >
+          <ArrowLeft size={18} color={colors.textPrimary} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
+            AI Video Intelligence
+          </Text>
+          <Text style={[typography.caption, { color: colors.textMuted }]} numberOfLines={1}>
+            Motor Global ZYVO · OpenAI + FFmpeg
+          </Text>
+        </View>
+        <StatusBadge
+          label={caps?.ffmpeg_available ? 'FFmpeg Ativo' : 'Engine Ready'}
+          tone={caps?.ffmpeg_available ? 'success' : 'accent'}
+        />
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.tabBar, { borderBottomColor: colors.border }]}
+        contentContainerStyle={styles.tabBarContent}
+      >
+        {TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <Pressable
+              key={t.id}
+              onPress={() => {
+                setFeedback(null);
+                setErrorMsg(null);
+                setTab(t.id);
+              }}
+              style={[
+                styles.tabPill,
+                { backgroundColor: active ? colors.accent : colors.surfaceSubtle },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.caption,
+                  { color: active ? '#FFFFFF' : colors.textSecondary, fontWeight: active ? '700' : '600' },
+                ]}
+              >
+                {t.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        {feedback && (
+          <View style={[styles.banner, { backgroundColor: colors.successBg, borderColor: colors.success }]}>
+            <CheckCircle2 size={16} color={colors.success} />
+            <Text style={[typography.caption, { color: colors.textPrimary, flex: 1 }]}>{feedback}</Text>
+          </View>
+        )}
+        {errorMsg && (
+          <View style={[styles.banner, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
+            <AlertCircle size={16} color={colors.danger} />
+            <Text style={[typography.caption, { color: colors.danger, flex: 1 }]}>{errorMsg}</Text>
+          </View>
+        )}
+
+        {/* 1. VIDEO UPLOAD */}
+        {tab === 'upload' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowBetween}>
+                <View style={styles.rowGap}>
+                  <Film size={18} color={colors.accent} />
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Carregar Vídeo Original</Text>
+                </View>
+                <StatusBadge label="Privado" tone="neutral" />
+              </View>
+              <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.xs }]}>
+                O ficheiro original é preservado intacto no storage privado do ZYVO Comercial. A IA extrai metadados, frames e áudio para planear a edição automaticamente.
+              </Text>
+              <View style={[styles.dropZone, { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft }]}>
+                <Upload size={26} color={colors.accent} />
+                <Text style={[typography.h3, { color: colors.textPrimary, marginTop: spacing.xs }]}>
+                  {activeJob?.source_filename ?? 'barista_espresso_raw.mp4'}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textMuted }]}>
+                  MP4 / MOV · Até 250 MB · {activeJob?.metadata?.duration_seconds ?? 42}s · {activeJob?.metadata?.width ?? 1920}×{activeJob?.metadata?.height ?? 1080}
+                </Text>
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  label="Selecionar Vídeo da Galeria"
+                  icon={<Upload size={16} color="#FFFFFF" />}
+                  loading={uploadMutation.isPending}
+                  onPress={() => uploadMutation.mutate()}
+                />
+              </View>
+            </Card>
+
+            <Card>
+              <Text style={[typography.micro, { color: colors.textMuted }]}>PROFUNDIDADE DE ANÁLISE IA</Text>
+              <View style={{ gap: spacing.xs, marginTop: spacing.sm }}>
+                {DEPTHS.map((d) => (
+                  <Pressable
+                    key={d.id}
+                    onPress={() => setDepth(d.id)}
+                    style={[
+                      styles.selectRow,
+                      {
+                        borderColor: depth === d.id ? colors.accent : colors.border,
+                        backgroundColor: depth === d.id ? colors.accentSoft : 'transparent',
+                      },
+                    ]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h3, { color: colors.textPrimary }]}>{d.label}</Text>
+                      <Text style={[typography.caption, { color: colors.textMuted }]}>{d.desc}</Text>
+                    </View>
+                    {depth === d.id && <CheckCircle2 size={18} color={colors.accent} />}
+                  </Pressable>
+                ))}
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  label="Ver Estimativa e Analisar com IA"
+                  variant="spark"
+                  icon={<Sparkles size={16} color="#FFFFFF" />}
+                  onPress={() => setTab('estimate')}
+                />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 2. AI ANALYSIS PROGRESS */}
+        {tab === 'analyzing' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowBetween}>
+                <View style={styles.rowGap}>
+                  <Sparkles size={18} color={colors.accent} />
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Análise IA em Progresso</Text>
+                </View>
+                <StatusBadge label="62%" tone="accent" />
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: colors.surfaceSubtle }]}>
+                <View style={[styles.progressFill, { width: '62%', backgroundColor: colors.accent }]} />
+              </View>
+              <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+                {[
+                  { label: '1. Metadados extraídos via FFprobe (42.0s · 1920×1080 · 30fps)', done: true },
+                  { label: '2. 6 frames representativos + áudio mono 16kHz extraídos via FFmpeg', done: true },
+                  { label: '3. Créditos autorizados e reservados na Carteira Comercial', done: true },
+                  { label: '4. Transcrição com timestamps (OpenAI Whisper) concluída', done: true },
+                  { label: '5. Análise visual, cenas e plano EDL (OpenAI Vision)...', done: false },
+                ].map((s, idx) => (
+                  <View key={idx} style={styles.rowGap}>
+                    {s.done ? (
+                      <CheckCircle2 size={16} color={colors.success} />
+                    ) : (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    )}
+                    <Text style={[typography.caption, { color: colors.textPrimary, flex: 1 }]}>{s.label}</Text>
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 3. VIDEO ANALYSIS RESULTS */}
+        {tab === 'results' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={[styles.rowBetween, { flexWrap: 'wrap' }]}>
+                <View style={styles.rowGap}>
+                  <Sparkles size={18} color={colors.accent} />
+                  <Text style={[typography.cardTitle, { color: colors.textPrimary }]}>{ve.resultsTitle}</Text>
+                </View>
+                <StatusBadge label="OpenAI AI" tone="success" />
+              </View>
+              <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>
+                {activeJob?.analysis_result?.summary ??
+                  'Demonstração artesanal de extração de espresso e apresentação de Cold Brew 500ml com iluminação natural de estúdio.'}
+              </Text>
+              <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <Text style={[typography.micro, { color: colors.textMuted }]}>TRANSCRIÇÃO VERIFICADA (WHISPER)</Text>
+                <Text style={[typography.caption, { color: colors.textPrimary, marginTop: 4 }]}>
+                  &ldquo;{activeJob?.analysis_result?.transcript ??
+                    'Bem-vindos à ZYVO Roasters. Hoje preparamos o nosso espresso de origem única e o Cold Brew infundido por 18 horas.'}&rdquo;
+                </Text>
+              </View>
+              <View style={[styles.chipRow, { marginTop: spacing.md }]}>
+                {(activeJob?.analysis_result?.marketing?.hashtags ?? ['#CafeArtesanal', '#ColdBrew', '#Reels', '#ZYVORoasters']).map((tag) => (
+                  <StatusBadge key={tag} label={tag} tone="accent" />
+                ))}
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button label="Ver Linha Temporal e Cortes" onPress={() => setTab('timeline')} />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 4. SCENE TIMELINE */}
+        {tab === 'timeline' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowGap}>
+                <Clock size={18} color={colors.accent} />
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>Linha Temporal de Cenas</Text>
+              </View>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Timestamps preservados ao longo de toda a análise visual e de áudio.
+              </Text>
+              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                {(activeJob?.analysis_result?.scenes ?? [
+                  { start: 0, end: 4, label: 'Pausa inicial da câmara', description: 'Ajuste de foco — recomendado remover', keep: false },
+                  { start: 4, end: 14, label: 'Gancho: Extração Espresso', description: 'Close-up forte com vapor e creme', keep: true },
+                  { start: 14, end: 26, label: 'Demonstração Cold Brew', description: 'Apresentação do produto e fala principal', keep: true },
+                  { start: 26, end: 32, label: 'Silêncio / Transição longa', description: 'Sem ação relevante — remover', keep: false },
+                  { start: 32, end: 41, label: 'Chamada para Ação Final', description: 'Convite para visitar a loja hoje', keep: true },
+                ]).map((scene, idx) => (
+                  <View
+                    key={idx}
+                    style={[
+                      styles.selectRow,
+                      {
+                        borderColor: scene.keep === false ? colors.border : colors.accent,
+                        backgroundColor: scene.keep === false ? colors.surfaceSubtle : colors.accentSoft,
+                      },
+                    ]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h3, { color: colors.textPrimary }]}>{scene.label}</Text>
+                      <Text style={[typography.caption, { color: colors.textSecondary }]}>{scene.description}</Text>
+                      <Text style={[typography.micro, { color: colors.accent, marginTop: 3 }]}>
+                        {scene.start.toFixed(1)}s → {scene.end.toFixed(1)}s
+                      </Text>
+                    </View>
+                    <StatusBadge label={scene.keep === false ? 'Remover' : 'Manter'} tone={scene.keep === false ? 'neutral' : 'success'} />
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 5. RECOMMENDED CUTS (EDL) */}
+        {tab === 'cuts' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowBetween}>
+                <View style={styles.rowGap}>
+                  <Scissors size={18} color={colors.accent} />
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Cortes Recomendados (EDL)</Text>
+                </View>
+                <StatusBadge label="42s → 31s" tone="accent" />
+              </View>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Plano declarativo validado no servidor. A IA nunca executa comandos shell arbitrários.
+              </Text>
+              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                {(activeJob?.edit_plan?.segments ?? [
+                  { order: 1, start: 4.0, end: 14.0, label: 'Gancho: Extração Espresso', speed: 1.0, transition: 'fade' },
+                  { order: 2, start: 14.0, end: 26.0, label: 'Demonstração Cold Brew', speed: 1.0, transition: 'crossfade' },
+                  { order: 3, start: 32.0, end: 41.0, label: 'Chamada para Ação Final', speed: 1.0, transition: 'fade' },
+                ]).map((seg) => (
+                  <View key={seg.order} style={[styles.selectRow, { borderColor: colors.border }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                        Clip {seg.order} · {seg.label}
+                      </Text>
+                      <Text style={[typography.caption, { color: colors.textMuted }]}>
+                        {seg.start.toFixed(1)}s – {seg.end.toFixed(1)}s · Transição: {seg.transition} · {seg.speed}x
+                      </Text>
+                    </View>
+                    <StatusBadge label={`${(seg.end - seg.start).toFixed(0)}s`} tone="success" />
+                  </View>
+                ))}
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  label="Aprovar Plano e Renderizar (FFmpeg)"
+                  loading={renderMutation.isPending}
+                  onPress={() => renderMutation.mutate()}
+                />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 6. EDITING PREFERENCES & MODES */}
+        {tab === 'preferences' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowGap}>
+                <Sliders size={18} color={colors.accent} />
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>Modos de Edição IA</Text>
+              </View>
+              <View style={{ gap: spacing.xs, marginTop: spacing.md }}>
+                {EDIT_MODES.map((m) => (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => setMode(m.id)}
+                    style={[
+                      styles.selectRow,
+                      {
+                        borderColor: mode === m.id ? colors.accent : colors.border,
+                        backgroundColor: mode === m.id ? colors.accentSoft : 'transparent',
+                      },
+                    ]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h3, { color: colors.textPrimary }]}>{m.label}</Text>
+                      <Text style={[typography.caption, { color: colors.textMuted }]}>{m.desc}</Text>
+                    </View>
+                    {mode === m.id && <CheckCircle2 size={18} color={colors.accent} />}
+                  </Pressable>
+                ))}
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Input
+                  label="Instrução personalizada (Custom Edit)"
+                  value={customPrompt}
+                  onChangeText={setCustomPrompt}
+                  multiline
+                />
+              </View>
+              <Text style={[typography.micro, { color: colors.textMuted, marginTop: spacing.md, marginBottom: spacing.xs }]}>
+                FORMATOS DE EXPORTAÇÃO
+              </Text>
+              <View style={styles.chipRow}>
+                {FORMATS.map((f) => (
+                  <Chip key={f} label={f} selected={selectedFormats.includes(f)} onPress={() => toggleFormat(f)} />
+                ))}
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button label="Guardar Preferências" loading={savePlanMutation.isPending} onPress={() => savePlanMutation.mutate()} />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 7. MUSIC CONFIGURATION */}
+        {tab === 'music' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowGap}>
+                <Music2 size={18} color={colors.accent} />
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>Áudio e Música Licenciada</Text>
+              </View>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Apenas faixas licenciadas ou próprias da empresa são utilizadas. Nunca descarrega música com direitos de autor.
+              </Text>
+              <View style={{ marginTop: spacing.md }}>
+                <View style={styles.switchRow}>
+                  <Text style={[typography.body, { color: colors.textPrimary }]}>Adicionar música de fundo</Text>
+                  <Switch value={addMusic} onValueChange={setAddMusic} />
+                </View>
+                <View style={styles.switchRow}>
+                  <Text style={[typography.body, { color: colors.textPrimary }]}>Preservar áudio original</Text>
+                  <Switch value={preserveOriginalAudio} onValueChange={setPreserveOriginalAudio} />
+                </View>
+                <View style={styles.switchRow}>
+                  <Text style={[typography.body, { color: colors.textPrimary }]}>Audio ducking durante a fala</Text>
+                  <Switch value={duckOnSpeech} onValueChange={setDuckOnSpeech} />
+                </View>
+              </View>
+              <Text style={[typography.micro, { color: colors.textMuted, marginTop: spacing.sm, marginBottom: spacing.xs }]}>
+                ESTILO MUSICAL
+              </Text>
+              <View style={styles.chipRow}>
+                {MUSIC_MOODS.map((m) => (
+                  <Chip key={m} label={m} selected={musicMood === m} onPress={() => setMusicMood(m)} />
+                ))}
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button label="Guardar Configuração de Áudio" onPress={() => savePlanMutation.mutate()} />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 8. SUBTITLE CONFIGURATION */}
+        {tab === 'subtitles' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowGap}>
+                <Captions size={18} color={colors.accent} />
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>Legendas Automáticas (Whisper)</Text>
+              </View>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Sincronizadas automaticamente após os cortes finais. Diálogo nunca é inventado.
+              </Text>
+              <View style={{ marginTop: spacing.md }}>
+                <View style={styles.switchRow}>
+                  <Text style={[typography.body, { color: colors.textPrimary }]}>Gerar ficheiro .SRT sincronizado</Text>
+                  <Switch value={subtitlesEnabled} onValueChange={setSubtitlesEnabled} />
+                </View>
+                <View style={styles.switchRow}>
+                  <Text style={[typography.body, { color: colors.textPrimary }]}>Queimar legendas no vídeo (Burn-in)</Text>
+                  <Switch value={burnInSubtitles} onValueChange={setBurnInSubtitles} />
+                </View>
+              </View>
+              <View style={[styles.chipRow, { marginTop: spacing.sm }]}>
+                {['pt', 'en', 'fr', 'es'].map((l) => (
+                  <Chip key={l} label={l.toUpperCase()} selected={subtitleLang === l} onPress={() => setSubtitleLang(l)} />
+                ))}
+              </View>
+              <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <Text style={[typography.micro, { color: colors.textMuted }]}>PRÉ-VISUALIZAÇÃO .SRT</Text>
+                <Text style={[typography.caption, { color: colors.textPrimary, marginTop: 4 }]}>
+                  00:00:00,000 → 00:00:04,200{"\n"}Bem-vindos à ZYVO Roasters!{"\n\n"}00:00:04,200 → 00:00:09,500{"\n"}Hoje preparamos o nosso Cold Brew infundido por 18h.
+                </Text>
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button label="Aplicar Legendas" onPress={() => savePlanMutation.mutate()} />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 9. EDITING / RENDERING PROGRESS */}
+        {tab === 'rendering' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowBetween}>
+                <View style={styles.rowGap}>
+                  <Layers size={18} color={colors.accent} />
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Renderização Server-Side (FFmpeg)</Text>
+                </View>
+                <StatusBadge label="84%" tone="accent" />
+              </View>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Processamento FFmpeg em fila (`default`) sem consumo adicional de créditos OpenAI.
+              </Text>
+              <View style={[styles.progressTrack, { backgroundColor: colors.surfaceSubtle }]}>
+                <View style={[styles.progressFill, { width: '84%', backgroundColor: colors.accent }]} />
+              </View>
+              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                <Text style={[typography.caption, { color: colors.success }]}>✓ 3 clips cortados e concatenados</Text>
+                <Text style={[typography.caption, { color: colors.success }]}>✓ Reenquadramento 9:16 (1080×1920) sem distorção</Text>
+                <Text style={[typography.caption, { color: colors.success }]}>✓ Áudio normalizado + faixa licenciada misturada</Text>
+                <Text style={[typography.caption, { color: colors.accent }]}>• A executar validação final de integridade via FFprobe...</Text>
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 10. FINAL VIDEO PREVIEW */}
+        {tab === 'preview' && (
+          <View style={styles.stack}>
+            <View style={styles.stageCard}>
+              <Image source={STAGE_VISUAL} style={styles.stageImage} resizeMode="cover" />
+              <View style={styles.stageScrim} />
+              <View style={styles.stageTop}>
+                <StatusBadge label="9:16 · 1080×1920" tone="accent" />
+                <StatusBadge label="Qualidade Aprovada ✓" tone="success" />
+              </View>
+              <View style={styles.playCircle}>
+                <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
+              </View>
+              <View style={styles.captionOverlay}>
+                <Text style={styles.captionText}>
+                  “Cold Brew infundido por 18 horas — prove hoje na ZYVO Roasters”
+                </Text>
+              </View>
+            </View>
+            <Card>
+              <View style={styles.rowGap}>
+                <ShieldCheck size={17} color={colors.success} />
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>Validação de Qualidade FFprobe: PASS</Text>
+              </View>
+              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+                Duração: 31.0s · 30 fps · Áudio AAC verificado · Legendas SRT sincronizadas · Vídeo original preservado.
+              </Text>
+            </Card>
+          </View>
+        )}
+
+        {/* 11. PLATFORM-SPECIFIC OUTPUTS */}
+        {tab === 'outputs' && (
+          <View style={styles.stack}>
+            <Card>
+              <Text style={[typography.h3, { color: colors.textPrimary }]}>Versões Prontas por Plataforma</Text>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Disponíveis imediatamente na Biblioteca de Media privada da empresa.
+              </Text>
+              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                {(activeJob?.outputs ?? [
+                  { id: 1, format_label: '9:16', platform: 'instagram_professional', filename: 'zyvo_reels_9x16.mp4', width: 1080, height: 1920, duration_seconds: 31.0, fps: 30, has_audio: true, quality_passed: true },
+                  { id: 2, format_label: '1:1', platform: 'facebook_page', filename: 'zyvo_feed_1x1.mp4', width: 1080, height: 1080, duration_seconds: 31.0, fps: 30, has_audio: true, quality_passed: true },
+                  { id: 3, format_label: '16:9', platform: 'google_business_profile', filename: 'zyvo_landscape_16x9.mp4', width: 1920, height: 1080, duration_seconds: 31.0, fps: 30, has_audio: true, quality_passed: true },
+                ]).map((out) => (
+                  <View key={out.id} style={[styles.selectRow, { borderColor: colors.border }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                        {out.format_label} · {out.platform ?? 'Multi-canal'}
+                      </Text>
+                      <Text style={[typography.caption, { color: colors.textMuted }]}>
+                        {out.width}×{out.height} · {out.duration_seconds}s · {out.fps}fps · Áudio {out.has_audio ? 'OK' : 'Sem áudio'}
+                      </Text>
+                    </View>
+                    <StatusBadge label={out.quality_passed ? 'Validado' : 'Falhou'} tone={out.quality_passed ? 'success' : 'danger'} />
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 12. AI CREDIT ESTIMATE */}
+        {tab === 'estimate' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowBetween}>
+                <View style={styles.rowGap}>
+                  <Wallet size={18} color={colors.accent} />
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Estimativa de Créditos IA</Text>
+                </View>
+                <StatusBadge label="Carteira Comercial" tone="accent" />
+              </View>
+              <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
+                Todas as invocações OpenAI passam obrigatoriamente pela Carteira do ZYVO Comercial. Operações FFmpeg não são cobradas como modelos IA.
+              </Text>
+              <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Transcrição Whisper</Text>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>${(estimate?.breakdown.transcription ?? 0.1).toFixed(2)}</Text>
+                </View>
+                <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Análise Visual (6 frames)</Text>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>${(estimate?.breakdown.vision_frames ?? 0.15).toFixed(2)}</Text>
+                </View>
+                <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Plano EDL & Marketing</Text>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>${(estimate?.breakdown.understanding_plan ?? 0.1).toFixed(2)}</Text>
+                </View>
+                <View style={[styles.rowBetween, { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }]}>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Total Estimado</Text>
+                  <Text style={[typography.h2, { color: colors.accent }]}>${(estimate?.estimated_cost ?? 0.35).toFixed(2)} {estimate?.currency ?? 'USD'}</Text>
+                </View>
+                <Text style={[typography.micro, { color: colors.success, marginTop: 6 }]}>
+                  Saldo disponível no Comercial: ${(estimate?.available_balance ?? 42.5).toFixed(2)} {estimate?.currency ?? 'USD'}
+                </Text>
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  label="Autorizar Créditos e Iniciar Análise IA"
+                  loading={analyzeMutation.isPending}
+                  onPress={() => analyzeMutation.mutate()}
+                />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 13. INSUFFICIENT CREDIT STATE */}
+        {tab === 'insufficient' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowGap}>
+                <Wallet size={20} color={colors.danger} />
+                <Text style={[typography.h3, { color: colors.danger }]}>Saldo Insuficiente na Carteira</Text>
+              </View>
+              <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>
+                A execução IA foi bloqueada antes de chamar a OpenAI. Não existe fallback gratuito nem cobrança indevida.
+              </Text>
+              <View style={[styles.infoBox, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
+                <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                  Necessário: $0.35 USD · Disponível: $0.05 USD
+                </Text>
+                <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 4 }]}>
+                  Carrega créditos na carteira oficial do ZYVO Comercial para desbloquear a análise IA.
+                </Text>
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button label="Abrir Carteira ZYVO Comercial" onPress={() => router.push('/wallet')} />
+              </View>
+            </Card>
+          </View>
+        )}
+
+        {/* 14. PROCESSING FAILURE & IDEMPOTENT RETRY */}
+        {tab === 'error' && (
+          <View style={styles.stack}>
+            <Card>
+              <View style={styles.rowGap}>
+                <XCircle size={20} color={colors.danger} />
+                <Text style={[typography.h3, { color: colors.danger }]}>Falha de Processamento Recuperável</Text>
+              </View>
+              <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>
+                O fornecedor OpenAI devolveu timeout durante a análise visual. A reserva de créditos foi libertada automaticamente na Carteira Comercial e o vídeo original foi preservado intacto.
+              </Text>
+              <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                  • Reserva libertada: $0.15 USD (sem débito indevido){"\n"}
+                  • Transcrição Whisper preservada em cache (não será cobrada novamente){"\n"}
+                  • Vídeo original intacto no storage privado
+                </Text>
+              </View>
+              <View style={{ marginTop: spacing.md }}>
+                <Button
+                  label="Tentar Novamente (Retry Idempotente)"
+                  icon={<RefreshCw size={16} color="#FFFFFF" />}
+                  loading={retryMutation.isPending}
+                  onPress={() => retryMutation.mutate()}
+                />
+              </View>
+            </Card>
+          </View>
+        )}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBar: {
+    maxHeight: 50,
+    borderBottomWidth: 1,
+  },
+  tabBarContent: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    gap: spacing.xs,
+    alignItems: 'center',
+  },
+  tabPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  body: {
+    padding: spacing.md,
+    paddingBottom: spacing.xxl,
+  },
+  stack: {
+    gap: spacing.md,
+  },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginBottom: spacing.md,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  rowGap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  dropZone: {
+    marginTop: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+  },
+  selectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: spacing.sm,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: radius.full,
+    marginTop: spacing.md,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: radius.full,
+  },
+  infoBox: {
+    marginTop: spacing.md,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  stageCard: {
+    width: '100%',
+    height: 300,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+    ...shadows.floating,
+  },
+  stageImage: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: '100%', height: '100%' },
+  stageScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(12,12,18,0.34)' },
+  stageTop: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  playCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  captionOverlay: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
+    right: 16,
+    backgroundColor: 'rgba(18,18,22,0.72)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+  },
+  captionText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+});

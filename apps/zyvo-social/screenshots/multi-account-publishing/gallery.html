@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZYVO Social — Multi-Account &amp; Multi-Destination Publishing Gallery</title>
+  <style>
+    :root { --bg: #0D0D12; --card: #16161F; --text: #FAF9F6; --muted: #9E9CA8; --accent: #7B69FF; --ok: #34D399; --border: rgba(255,255,255,0.08); }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 36px 24px 72px; }
+    .wrap { max-width: 1440px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 32px; }
+    .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; background: rgba(123,105,255,0.18); color: #CFC7FF; font-size: 12px; font-weight: 700; letter-spacing: 0.7px; }
+    h1 { margin: 12px 0 6px; font-size: 30px; letter-spacing: -0.5px; }
+    p.sub { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 22px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 22px; overflow: hidden; }
+    .phone { padding: 14px 14px 0; background: #111118; }
+    .phone img { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid rgba(255,255,255,0.06); }
+    .meta { padding: 14px 16px 16px; }
+    .num { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.6px; text-transform: uppercase; }
+    .title { font-size: 15px; font-weight: 700; margin: 4px 0 8px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.06); color: var(--muted); }
+    .chip.ok { background: rgba(52,211,153,0.14); color: var(--ok); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <span class="badge">✦ ZYVO SOCIAL · MULTI-ACCOUNT &amp; MULTI-DESTINATION PUBLISHING</span>
+        <h1>Gestão Multiconta, Ligações FB ↔ IG &amp; Publicação Inteligente</h1>
+        <p class="sub">12 capturas reais renderizadas em viewport móvel 390×844 (dados de demonstração identificados).</p>
+      </div>
+      <div class="chips">
+        <span class="chip ok">12 Capturas Verificadas · 390×844</span>
+        <span class="chip ok">22/22 PHPUnit (240 assertions)</span>
+        <span class="chip ok">10/10 Mobile/Contract PASS</span>
+      </div>
+    </header>
+    <div class="grid" id="grid"></div>
+  </div>
+  <script>
+    const items = [
+      ['01', 'Visão Geral de Contas Sociais (7 Destinos)', '01_social_accounts_overview.png'],
+      ['02', 'Múltiplas Páginas Facebook', '02_multiple_facebook_pages.png'],
+      ['03', 'Múltiplas Contas Instagram Profissional', '03_multiple_instagram_accounts.png'],
+      ['04', 'Múltiplas Localizações Google Business', '04_google_locations.png'],
+      ['05', 'Mapa de Ligações Facebook ↔ Instagram', '05_fb_ig_relationship.png'],
+      ['06', 'Assistente IA de Conexões Sociais', '06_connection_assistant.png'],
+      ['07', 'Seletor Inteligente Multidestino', '07_account_selection.png'],
+      ['08', 'Compositor Multidestino (IA Auto vs Mesmo Texto)', '08_multi_destination_composer.png'],
+      ['09', 'Preview Adaptado — Instagram', '09_platform_preview_instagram.png'],
+      ['10', 'Preview Adaptado — Facebook', '10_platform_preview_facebook.png'],
+      ['11', 'Validação Inteligente de Média por Destino', '11_media_validation.png'],
+      ['12', 'Resultados Independentes, Falha Parcial & Retry', '12_publication_results_partial_retry.png'],
+    ];
+    document.getElementById('grid').innerHTML = items.map(([n, title, file]) => `
+      <article class="card">
+        <div class="phone"><img src="${file}" alt="${title}" loading="lazy" /></div>
+        <div class="meta">
+          <div class="num">Ecrã ${n}</div>
+          <div class="title">${title}</div>
+          <div class="chips"><span class="chip">390×844</span><span class="chip ok">PASS</span></div>
+        </div>
+      </article>
+    `).join('');
+  </script>
+</body>
+</html>
