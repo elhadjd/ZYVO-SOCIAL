@@ -149,6 +149,7 @@ export class ZyvoSocialApiClient {
       isFormData ||
       path.startsWith('/ai/') ||
       path.startsWith('/video-engine') ||
+      path.startsWith('/autopilot/activate') ||
       path.includes('/generate-');
     const effectiveTimeoutMs = timeoutMs ?? (isLongRunning ? 120000 : 15000);
 
