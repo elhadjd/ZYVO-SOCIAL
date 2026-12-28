@@ -92,6 +92,8 @@ export interface ApiClientConfig {
 export class ZyvoSocialApiClient {
   private readonly config: ApiClientConfig;
 
+  private inFlightGets = new Map<string, Promise<unknown>>();
+
   constructor(config: ApiClientConfig) {
     this.config = config;
   }
@@ -101,8 +103,33 @@ export class ZyvoSocialApiClient {
   }
 
   private async request<T>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
+    const method = (init.method ?? 'GET').toUpperCase();
     const token = this.config.getToken();
     const lang = this.config.getLanguage?.() ?? 'pt';
+
+    if (method === 'GET' && !init.body && !init.signal) {
+      const dedupeKey = `${this.baseUrl}|${path}|${lang}|${token ? token.slice(-8) : 'anon'}`;
+      const existing = this.inFlightGets.get(dedupeKey);
+      if (existing) {
+        return existing as Promise<T>;
+      }
+      const promise = this.executeRequest<T>(path, init, token, lang, timeoutMs).finally(() => {
+        this.inFlightGets.delete(dedupeKey);
+      });
+      this.inFlightGets.set(dedupeKey, promise);
+      return promise;
+    }
+
+    return this.executeRequest<T>(path, init, token, lang, timeoutMs);
+  }
+
+  private async executeRequest<T>(
+    path: string,
+    init: RequestInit,
+    token: string | null,
+    lang: SupportedLanguage,
+    timeoutMs?: number
+  ): Promise<T> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'Accept-Language': lang,
@@ -192,10 +219,18 @@ export class ZyvoSocialApiClient {
       if (response.status === 401) {
         this.config.onUnauthorized?.();
       }
+      const rateLimitMessages: Record<SupportedLanguage, string> = {
+        pt: 'Muitos pedidos em pouco tempo. Aguarda alguns segundos e tenta novamente.',
+        en: 'Too many requests in a short time. Please wait a few seconds and try again.',
+        fr: 'Trop de requêtes en peu de temps. Patientez quelques secondes et réessayez.',
+        es: 'Demasiadas solicitudes en poco tiempo. Espera unos segundos e inténtalo de nuevo.',
+      };
       const message =
-        typeof json.message === 'string' && json.message
-          ? json.message
-          : `Request failed with status ${response.status}`;
+        response.status === 429
+          ? rateLimitMessages[lang]
+          : typeof json.message === 'string' && json.message
+            ? json.message
+            : `Request failed with status ${response.status}`;
       throw new ApiError(
         message,
         response.status,

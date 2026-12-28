@@ -49,10 +49,16 @@ export default function SmartMediaLibraryScreen() {
     params.tab === 'analysis' || params.tab === 'carousel' || params.tab === 'contents' ? params.tab : 'media'
   );
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [carouselAssetIds, setCarouselAssetIds] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     if (params.tab === 'media' || params.tab === 'analysis' || params.tab === 'carousel' || params.tab === 'contents') {
@@ -61,13 +67,15 @@ export default function SmartMediaLibraryScreen() {
   }, [params.tab]);
 
   const assetsQuery = useQuery({
-    queryKey: ['social-assets', categoryFilter, search],
+    queryKey: ['social-assets'],
     queryFn: () => apiClient.listAssets(),
+    enabled: tab !== 'contents',
   });
 
   const contentsQuery = useQuery({
-    queryKey: ['social-contents', search],
-    queryFn: () => apiClient.listContents({ search: search.trim() || undefined }),
+    queryKey: ['social-contents', debouncedSearch],
+    queryFn: () => apiClient.listContents({ search: debouncedSearch || undefined }),
+    enabled: tab === 'contents',
   });
 
   const uploadMutation = useMutation({

@@ -101,6 +101,7 @@ export default function AutopilotScreen() {
   const runsQuery = useQuery({
     queryKey: ['social-autopilot-runs'],
     queryFn: () => apiClient.getAutopilotRuns(),
+    enabled: tab !== 'settings',
   });
 
   useEffect(() => {

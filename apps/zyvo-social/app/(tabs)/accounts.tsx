@@ -100,6 +100,7 @@ export default function SocialAccountsScreen() {
   const relQuery = useQuery({
     queryKey: ['social-accounts-relationships'],
     queryFn: () => apiClient.getAccountRelationships(),
+    enabled: activeTab === 'relationships',
   });
 
   const syncMutation = useMutation({

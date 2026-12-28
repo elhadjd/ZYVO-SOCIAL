@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ApiError } from '../src/api/client';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { useAuthStore } from '../src/store/authStore';
 import { useTheme } from '../src/theme/useTheme';
@@ -11,8 +12,19 @@ import { useTheme } from '../src/theme/useTheme';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
-      staleTime: 15_000,
+      staleTime: 2 * 60_000,
+      gcTime: 10 * 60_000,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && [400, 401, 402, 403, 404, 422, 429].includes(error.status)) {
+          return false;
+        }
+        return failureCount < 1;
+      },
+    },
+    mutations: {
+      retry: false,
     },
   },
 });

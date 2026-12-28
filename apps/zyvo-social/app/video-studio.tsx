@@ -135,11 +135,14 @@ export default function VideoStudioScreen() {
   const capQuery = useQuery({
     queryKey: ['video-engine-capabilities'],
     queryFn: () => apiClient.getVideoEngineCapabilities(),
+    staleTime: 15 * 60_000,
   });
 
   const estimateQuery = useQuery({
     queryKey: ['video-engine-estimate', depth],
     queryFn: () => apiClient.estimateVideoAnalysisCost(depth),
+    enabled: tab === 'upload' || tab === 'estimate' || tab === 'insufficient',
+    staleTime: 60_000,
   });
 
   const jobsQuery = useQuery({
