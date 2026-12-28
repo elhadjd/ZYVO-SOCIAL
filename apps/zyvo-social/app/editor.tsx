@@ -33,6 +33,7 @@ import { apiClient, useAuthStore } from '../src/store/authStore';
 import { getSecureItem, setSecureItem } from '../src/store/storage';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { buildSmartSchedulePresets, pickLang } from '../src/utils/formatters';
 
 const LAST_DEST_KEY = 'zyvo_social_last_destinations';
 const SOCIAL_PLATFORMS: SocialPlatform[] = [
@@ -316,11 +317,11 @@ export default function ContentEditorScreen() {
   return (
     <Screen>
       <PageHeader
-        title={pt ? 'Campanha Multidestino' : 'Multi-Destination Campaign'}
+        title={pickLang(language, { pt: 'Editar Publicação', en: 'Edit Post', fr: 'Modifier le post', es: 'Editar publicación' })}
         subtitle={
           pt
-            ? `${selectedAccountIds.length} destino(s) selecionado(s) · ${adaptationMode === 'auto' ? 'IA adapta cada rede' : 'Mesmo texto'}`
-            : `${selectedAccountIds.length} destination(s) · ${adaptationMode === 'auto' ? 'AI auto-adapts' : 'Same copy'}`
+            ? `${selectedAccountIds.length} destino(s) · ${adaptationMode === 'auto' ? 'IA adapta cada rede' : 'Mesmo texto'}`
+            : `${selectedAccountIds.length} target(s) · ${adaptationMode === 'auto' ? 'AI auto-adapts' : 'Same copy'}`
         }
         onBack={() => router.back()}
         right={
@@ -378,25 +379,42 @@ export default function ContentEditorScreen() {
       {/* VIEW 1: COMPOSE + ADAPTATION MODE */}
       {view === 'compose' && (
         <View style={{ gap: 14 }}>
-          <View style={styles.heroMedia}>
-            <Image
-              source={
-                firstAsset && token
-                  ? { uri: apiClient.getAssetFileUrl(firstAsset.id), headers: { Authorization: `Bearer ${token}` } }
-                  : FALLBACK_HERO
-              }
-              style={styles.fillImg}
-              resizeMode="cover"
-            />
-            {contentId ? (
-              <Pressable onPress={() => regenImageMutation.mutate()} style={styles.regenBtn}>
-                <RefreshCw size={13} color="#FFFFFF" />
-                <Text style={styles.regenText}>
-                  {regenImageMutation.isPending ? '...' : pt ? 'Regenerar Imagem IA' : 'Regenerate Image'}
+          {firstAsset && token ? (
+            <View style={styles.heroMedia}>
+              <Image
+                source={{ uri: apiClient.getAssetFileUrl(firstAsset.id), headers: { Authorization: `Bearer ${token}` } }}
+                style={styles.fillImg}
+                resizeMode="cover"
+              />
+              {contentId ? (
+                <Pressable onPress={() => regenImageMutation.mutate()} style={styles.regenBtn}>
+                  <RefreshCw size={13} color="#FFFFFF" />
+                  <Text style={styles.regenText}>
+                    {regenImageMutation.isPending ? '...' : pt ? 'Regenerar Imagem IA' : 'Regenerate Image'}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : (
+            <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                  {pickLang(language, { pt: 'Sem imagem associada', en: 'No visual attached yet', fr: 'Aucun visuel associé', es: 'Sin imagen adjunta' })}
                 </Text>
-              </Pressable>
-            ) : null}
-          </View>
+                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                  {pickLang(language, { pt: 'Gera um visual profissional em 1 toque com IA.', en: 'Generate a studio visual in 1 tap with AI.', fr: 'Générez un visuel pro en 1 clic.', es: 'Genera una imagen profesional en 1 toque.' })}
+                </Text>
+              </View>
+              {contentId ? (
+                <Button
+                  label={regenImageMutation.isPending ? '...' : pickLang(language, { pt: 'Gerar IA', en: 'AI Image', fr: 'Image IA', es: 'Imagen IA' })}
+                  size="sm"
+                  variant="spark"
+                  onPress={() => regenImageMutation.mutate()}
+                />
+              ) : null}
+            </Card>
+          )}
 
           <Card style={{ gap: 12 }}>
             <Text style={[typography.micro, { color: colors.textMuted }]}>
@@ -678,14 +696,55 @@ export default function ContentEditorScreen() {
           </Card>
 
           <Card style={{ gap: 12 }}>
-            <Input
-              label={t.editor.scheduleDate}
-              value={scheduledAt}
-              onChangeText={setScheduledAt}
-              placeholder="2026-12-30 14:00"
-            />
+            <View style={{ gap: 6 }}>
+              <Text style={[typography.label, { color: colors.textSecondary }]}>
+                {pickLang(language, {
+                  pt: 'Quando publicar? (1 toque)',
+                  en: 'When to publish? (1 tap)',
+                  fr: 'Quand publier ? (1 clic)',
+                  es: '¿Cuándo publicar? (1 toque)',
+                })}
+              </Text>
+              <View style={styles.chipWrap}>
+                <Chip
+                  label={pickLang(language, { pt: 'Publicar agora', en: 'Publish now', fr: 'Maintenant', es: 'Ahora' })}
+                  selected={!scheduledAt.trim()}
+                  onPress={() => setScheduledAt('')}
+                />
+                {buildSmartSchedulePresets(language).map((preset) => (
+                  <Chip
+                    key={preset.id}
+                    label={preset.label}
+                    selected={scheduledAt === preset.isoValue}
+                    onPress={() => setScheduledAt(preset.isoValue)}
+                  />
+                ))}
+              </View>
+            </View>
+            {scheduledAt.trim() !== '' ? (
+              <Input
+                label={t.editor.scheduleDate}
+                value={scheduledAt}
+                onChangeText={setScheduledAt}
+                placeholder="2026-12-30T14:00:00"
+              />
+            ) : null}
             <Button
-              label={pt ? `Validar média e publicar (${selectedAccountIds.length})` : `Validate media & publish (${selectedAccountIds.length})`}
+              label={
+                scheduledAt.trim()
+                  ? pickLang(language, {
+                      pt: `Validar e agendar (${selectedAccountIds.length})`,
+                      en: `Validate & schedule (${selectedAccountIds.length})`,
+                      fr: `Valider et planifier (${selectedAccountIds.length})`,
+                      es: `Validar y programar (${selectedAccountIds.length})`,
+                    })
+                  : pickLang(language, {
+                      pt: `Validar e publicar agora (${selectedAccountIds.length})`,
+                      en: `Validate & publish now (${selectedAccountIds.length})`,
+                      fr: `Valider et publier (${selectedAccountIds.length})`,
+                      es: `Validar y publicar ahora (${selectedAccountIds.length})`,
+                    })
+              }
               variant="spark"
               icon={<ShieldCheck size={16} color="#FFFFFF" />}
               disabled={selectedAccountIds.length === 0}

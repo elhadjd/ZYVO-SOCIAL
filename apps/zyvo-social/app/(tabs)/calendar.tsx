@@ -1,19 +1,18 @@
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Clock, Sparkles } from 'lucide-react-native';
+import { Calendar, Clock, Plus, Sparkles } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
-import { Button, Card, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { formatFriendlyDate } from '../../src/components/OnboardingUI';
+import { Button, Card, Chip, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
+import { formatPublicationStatus, pickLang } from '../../src/utils/formatters';
 
-const THUMBS = [
-  require('../../assets/demo/espresso.jpg'),
-  require('../../assets/demo/coldbrew.jpg'),
-];
+type CalendarFilter = 'all' | 'scheduled' | 'published';
 
 export default function PublishingCalendarScreen() {
   const router = useRouter();
@@ -21,6 +20,7 @@ export default function PublishingCalendarScreen() {
   const language = useAuthStore((s) => s.language);
   const { colors } = useTheme();
   const t = getDictionary(language);
+  const [filter, setFilter] = useState<CalendarFilter>('all');
 
   const calendarQuery = useQuery({
     queryKey: ['social-publications', 'calendar'],
@@ -35,13 +35,27 @@ export default function PublishingCalendarScreen() {
     },
   });
 
-  const items = calendarQuery.data?.data ?? [];
+  const allItems = calendarQuery.data?.data ?? [];
+  const items = useMemo(() => {
+    if (filter === 'scheduled') {
+      return allItems.filter((p) => p.status === 'scheduled' || p.status === 'queued');
+    }
+    if (filter === 'published') {
+      return allItems.filter((p) => p.status === 'published');
+    }
+    return allItems;
+  }, [allItems, filter]);
 
   return (
     <Screen>
       <PageHeader
-        title={language === 'pt' ? 'Agenda Editorial' : 'Editorial Schedule'}
-        subtitle={language === 'pt' ? 'Linha editorial das suas publicações' : 'Editorial timeline of your scheduled posts'}
+        title={pickLang(language, { pt: 'Agenda Editorial', en: 'Editorial Schedule', fr: 'Calendrier Éditorial', es: 'Agenda Editorial' })}
+        subtitle={pickLang(language, {
+          pt: 'Publicações agendadas e publicadas',
+          en: 'Scheduled and published posts',
+          fr: 'Publications planifiées et publiées',
+          es: 'Publicaciones programadas y publicadas',
+        })}
         right={
           <Button
             label="Autopilot"
@@ -52,6 +66,25 @@ export default function PublishingCalendarScreen() {
           />
         }
       />
+
+      {/* Quick status filter */}
+      <View style={styles.filterRow}>
+        <Chip
+          label={pickLang(language, { pt: `Todos (${allItems.length})`, en: `All (${allItems.length})`, fr: `Tous (${allItems.length})`, es: `Todos (${allItems.length})` })}
+          selected={filter === 'all'}
+          onPress={() => setFilter('all')}
+        />
+        <Chip
+          label={pickLang(language, { pt: 'Agendados', en: 'Scheduled', fr: 'Planifiés', es: 'Programados' })}
+          selected={filter === 'scheduled'}
+          onPress={() => setFilter('scheduled')}
+        />
+        <Chip
+          label={pickLang(language, { pt: 'Publicados', en: 'Published', fr: 'Publiés', es: 'Publicados' })}
+          selected={filter === 'published'}
+          onPress={() => setFilter('published')}
+        />
+      </View>
 
       {calendarQuery.isLoading ? (
         <StateView kind="loading" message={t.common.loading} />
@@ -66,57 +99,94 @@ export default function PublishingCalendarScreen() {
       ) : items.length === 0 ? (
         <StateView
           kind="empty"
-          title={t.calendar.title}
-          message={t.calendar.empty}
-          actionLabel={language === 'pt' ? 'Criar publicação com IA' : 'Create post with AI'}
+          title={pickLang(language, { pt: 'Agenda livre', en: 'Your schedule is clear', fr: 'Calendrier libre', es: 'Agenda libre' })}
+          message={pickLang(language, {
+            pt: 'Cria uma publicação em segundos com a IA e escolhe o melhor horário com 1 toque.',
+            en: 'Create a post with AI in seconds and pick the best publishing time in 1 tap.',
+            fr: "Créez une publication avec l'IA en quelques secondes et planifiez-la en 1 clic.",
+            es: 'Crea una publicación con IA en segundos y prográmala con 1 toque.',
+          })}
+          actionLabel={pickLang(language, { pt: 'Criar publicação com IA', en: 'Create post with AI', fr: 'Créer avec IA', es: 'Crear con IA' })}
           onAction={() => router.push('/(tabs)/studio')}
         />
       ) : (
-        items.map((pub, idx) => (
-          <Card key={pub.id}>
-            <Pressable
-              onPress={() => router.push({ pathname: '/editor', params: { id: String(pub.social_content_id) } })}
-              style={styles.timelineRow}
-            >
-              <Image source={THUMBS[idx % THUMBS.length]} style={styles.thumb} resizeMode="cover" />
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={styles.rowBetween}>
-                  <StatusBadge label={PLATFORM_META[pub.platform].shortLabel} tone="accent" />
-                  <StatusBadge
-                    label={pub.status}
-                    tone={pub.status === 'published' ? 'success' : 'info'}
+        <View style={{ gap: spacing.md, paddingBottom: 92 }}>
+          {items.map((pub) => {
+            const meta = PLATFORM_META[pub.platform];
+            const dateStr = pub.scheduled_at ?? pub.published_at ?? pub.created_at;
+            return (
+              <Card key={pub.id}>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/editor', params: { id: String(pub.social_content_id) } })}
+                  style={styles.timelineRow}
+                >
+                  <View style={[styles.platformTile, { backgroundColor: meta.accentColor }]}>
+                    <Text style={styles.platformTileMark}>
+                      {pub.platform === 'instagram_professional'
+                        ? 'IG'
+                        : pub.platform === 'facebook_page'
+                          ? 'f'
+                          : pub.platform === 'google_business_profile'
+                            ? 'G'
+                            : '♪'}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={styles.rowBetween}>
+                      <StatusBadge label={meta.shortLabel} tone="accent" />
+                      <StatusBadge
+                        label={formatPublicationStatus(pub.status, language)}
+                        tone={pub.status === 'published' ? 'success' : pub.status === 'failed' ? 'danger' : 'info'}
+                      />
+                    </View>
+                    <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {pub.content?.title ?? `Post #${pub.social_content_id}`}
+                    </Text>
+                    <View style={styles.timeRow}>
+                      <Clock size={12} color={colors.textMuted} />
+                      <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                        {formatFriendlyDate(dateStr, language)}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+                {pub.status === 'scheduled' || pub.status === 'queued' ? (
+                  <Button
+                    label={t.calendar.cancel}
+                    variant="secondary"
+                    size="sm"
+                    loading={cancelMutation.isPending}
+                    onPress={() => cancelMutation.mutate(pub.id)}
                   />
-                </View>
-                <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {pub.content?.title ?? `Post #${pub.social_content_id}`}
-                </Text>
-                <View style={styles.timeRow}>
-                  <Clock size={12} color={colors.textMuted} />
-                  <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                    {pub.scheduled_at ?? pub.published_at ?? pub.created_at} · {pub.timezone}
-                  </Text>
-                </View>
-              </View>
-            </Pressable>
-            {pub.status === 'scheduled' || pub.status === 'queued' ? (
-              <Button
-                label={t.calendar.cancel}
-                variant="secondary"
-                size="sm"
-                loading={cancelMutation.isPending}
-                onPress={() => cancelMutation.mutate(pub.id)}
-              />
-            ) : null}
-          </Card>
-        ))
+                ) : null}
+              </Card>
+            );
+          })}
+
+          <Button
+            label={pickLang(language, { pt: 'Agendar nova publicação', en: 'Schedule new post', fr: 'Planifier un post', es: 'Programar publicación' })}
+            variant="spark"
+            icon={<Plus size={16} color="#FFFFFF" />}
+            onPress={() => router.push('/(tabs)/studio')}
+          />
+        </View>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   timelineRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  thumb: { width: 64, height: 64, borderRadius: radius.md },
+  platformTile: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  platformTileMark: { color: '#FFFFFF', fontSize: 19, fontWeight: '800', letterSpacing: -0.3 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
 });

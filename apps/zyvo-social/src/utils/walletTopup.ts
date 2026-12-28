@@ -3,6 +3,8 @@ import * as WebBrowser from 'expo-web-browser';
 import type { SupportedLanguage } from '@zyvo/social-contracts';
 import { apiClient } from '../store/authStore';
 
+WebBrowser.maybeCompleteAuthSession();
+
 export interface WalletTopupBrowserResult {
   status: 'success' | 'pending' | 'cancelled' | 'error' | 'dismissed';
   balance?: string;

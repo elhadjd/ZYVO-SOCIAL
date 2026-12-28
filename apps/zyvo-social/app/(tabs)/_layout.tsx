@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Calendar, FolderKanban, Home, Sparkles, User } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getDictionary } from '../../src/i18n/translations';
 import { useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, typography } from '../../src/theme/tokens';
@@ -11,6 +12,8 @@ export default function TabsLayout() {
   const language = useAuthStore((s) => s.language);
   const t = getDictionary(language);
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottomOffset = Math.max(14, insets.bottom);
 
   return (
     <Tabs
@@ -18,6 +21,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: isDark ? colors.accent : colors.navy,
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: {
           ...typography.nav,
           marginTop: 3,
@@ -27,7 +31,7 @@ export default function TabsLayout() {
           position: 'absolute',
           left: 14,
           right: 14,
-          bottom: 14,
+          bottom: bottomOffset,
           height: 74,
           borderRadius: radius.xl,
           backgroundColor: colors.surface,

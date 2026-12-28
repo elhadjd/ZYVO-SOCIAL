@@ -14,16 +14,13 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
+import { formatFriendlyDate } from '../../src/components/OnboardingUI';
 import { Button, Card, Screen, SectionTitle, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-
-const DEMO_IMAGES = [
-  require('../../assets/demo/espresso.jpg'),
-  require('../../assets/demo/coldbrew.jpg'),
-];
+import { formatCreditsCompact, formatPublicationStatus, pickLang } from '../../src/utils/formatters';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -76,14 +73,19 @@ export default function DashboardScreen() {
 
   return (
     <Screen>
-      {/* Editorial Top Bar — Greeting + Wallet Pill */}
+      {/* Editorial Top Bar — Greeting + AI Credits Pill */}
       <View style={styles.topBar}>
         <View style={{ flex: 1 }}>
           <Text style={[typography.caption, { color: colors.textMuted }]}>
             {company?.name ?? 'ZYVO Business'}
           </Text>
           <Text style={[typography.h1, { color: colors.textPrimary }]}>
-            {language === 'pt' ? `Olá, ${user?.name ?? 'Criador'}` : `Hello, ${user?.name ?? 'Creator'}`}
+            {pickLang(language, {
+              pt: `Olá, ${user?.name ?? 'Criador'}`,
+              en: `Hello, ${user?.name ?? 'Creator'}`,
+              fr: `Bonjour, ${user?.name ?? 'Créateur'}`,
+              es: `Hola, ${user?.name ?? 'Creador'}`,
+            })}
           </Text>
         </View>
 
@@ -94,43 +96,51 @@ export default function DashboardScreen() {
           >
             <Wallet size={14} color={colors.accent} />
             <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
-              {wallet.currency} {wallet.available.toFixed(2)}
+              {formatCreditsCompact(wallet.available, wallet.currency, language)}
             </Text>
           </Pressable>
         ) : null}
       </View>
 
-      {/* Primary Action Hero — Create Once with AI */}
+      {/* Primary Action Hero — Single Clear Creation Action */}
       <View style={[styles.heroCard, { backgroundColor: colors.navy }]}>
         <View style={styles.heroHeader}>
           <View style={styles.sparkBadge}>
             <Sparkles size={12} color="#FFFFFF" />
-            <Text style={styles.sparkBadgeText}>AI CREATIVE ENGINE</Text>
+            <Text style={styles.sparkBadgeText}>ZYVO AI</Text>
           </View>
           <Text style={styles.heroLiveCount}>
-            {summary.published_publications} {language === 'pt' ? 'publicados' : 'published'}
+            {summary.published_publications}{' '}
+            {pickLang(language, { pt: 'publicados', en: 'published', fr: 'publiés', es: 'publicados' })}
           </Text>
         </View>
 
         <Text style={[typography.hero, { color: '#FAF9F6' }]}>
-          {language === 'pt' ? 'O que vamos publicar hoje?' : 'What shall we publish today?'}
+          {pickLang(language, {
+            pt: 'O que vamos publicar hoje?',
+            en: 'What shall we publish today?',
+            fr: "Que publions-nous aujourd'hui ?",
+            es: '¿Qué publicamos hoy?',
+          })}
         </Text>
 
         <View style={[styles.promptBox, { backgroundColor: colors.navyElevated }]}>
           <TextInput
             value={quickPrompt}
             onChangeText={setQuickPrompt}
-            placeholder={
-              language === 'pt'
-                ? 'Ideia ou produto... ex: 15% OFF'
-                : 'Idea or product... e.g. 15% OFF'
-            }
+            placeholder={pickLang(language, {
+              pt: 'Descreve uma ideia ou produto...',
+              en: 'Describe an idea or product...',
+              fr: 'Décrivez une idée ou un produit...',
+              es: 'Describe una idea o producto...',
+            })}
             placeholderTextColor={colors.textOnDarkMuted}
             style={styles.promptInput}
           />
           <Pressable
             onPress={() => launchCreate()}
             style={[styles.promptGoBtn, { backgroundColor: colors.accent }]}
+            accessibilityLabel="Create with AI"
           >
             <ArrowUpRight size={18} color="#FFFFFF" />
           </Pressable>
@@ -142,34 +152,46 @@ export default function DashboardScreen() {
             style={[styles.shortcutPill, { backgroundColor: colors.navyElevated }]}
           >
             <Bot size={14} color="#FFFFFF" />
-            <Text style={styles.shortcutText}>{language === 'pt' ? 'Assistente' : 'Assistant'}</Text>
+            <Text style={styles.shortcutText}>
+              {pickLang(language, { pt: 'Assistente', en: 'Assistant', fr: 'Assistant', es: 'Asistente' })}
+            </Text>
           </Pressable>
           <Pressable
             onPress={() => router.push('/image-studio')}
             style={[styles.shortcutPill, { backgroundColor: colors.navyElevated }]}
           >
             <ImageIcon size={14} color="#FFFFFF" />
-            <Text style={styles.shortcutText}>{language === 'pt' ? 'Imagem IA' : 'Image AI'}</Text>
+            <Text style={styles.shortcutText}>
+              {pickLang(language, { pt: 'Imagem IA', en: 'Image AI', fr: 'Image IA', es: 'Imagen IA' })}
+            </Text>
           </Pressable>
           <Pressable
             onPress={() => router.push('/video-studio')}
             style={[styles.shortcutPill, { backgroundColor: colors.navyElevated }]}
           >
             <Video size={14} color="#FFFFFF" />
-            <Text style={styles.shortcutText}>{language === 'pt' ? 'Vídeo' : 'Video'}</Text>
+            <Text style={styles.shortcutText}>
+              {pickLang(language, { pt: 'Vídeo', en: 'Video', fr: 'Vidéo', es: 'Video' })}
+            </Text>
           </Pressable>
         </View>
       </View>
 
-      {/* Visual Swipeable AI Recommendations (Real Commercial Data) */}
+      {/* AI Recommendations — Grounded in Real Business Data (No Unrelated Demo Photos) */}
       <SectionTitle
-        title={language === 'pt' ? 'Recomendado pela IA hoje' : 'AI Recommends Today'}
-        subtitle={
-          language === 'pt'
-            ? 'Dados reais do seu catálogo ZYVO Comercial'
-            : 'From your live ZYVO Commercial catalog'
-        }
-        actionLabel={language === 'pt' ? 'Autopilot' : 'Autopilot'}
+        title={pickLang(language, {
+          pt: 'Recomendado pela IA hoje',
+          en: 'AI Recommends Today',
+          fr: "Recommandé par l'IA",
+          es: 'Recomendado por la IA hoy',
+        })}
+        subtitle={pickLang(language, {
+          pt: 'Ideias prontas com base no teu negócio',
+          en: 'Ready-to-publish ideas from your business data',
+          fr: 'Idées prêtes basées sur votre activité',
+          es: 'Ideas listas según tu negocio',
+        })}
+        actionLabel="Autopilot"
         onAction={() => router.push('/autopilot')}
       />
 
@@ -178,80 +200,117 @@ export default function DashboardScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.horizontalList}
       >
-        {ai_suggestions.map((sug, idx) => (
-          <Pressable
-            key={sug.id}
-            onPress={() => {
-              if (sug.action === 'open_accounts') {
-                router.push('/(tabs)/accounts');
-              } else {
-                launchCreate(sug.prompt ?? sug.title, sug.product_id);
-              }
-            }}
-            style={[styles.visualCard, { backgroundColor: colors.surface }]}
-          >
-            <View style={styles.visualCardMedia}>
-              <Image source={DEMO_IMAGES[idx % DEMO_IMAGES.length]} style={styles.fillImg} resizeMode="cover" />
-              <View style={styles.visualCardBadge}>
+        {ai_suggestions.map((sug) => {
+          const isPromo = sug.type === 'promotion';
+          return (
+            <Pressable
+              key={sug.id}
+              onPress={() => {
+                if (sug.action === 'open_accounts') {
+                  router.push('/(tabs)/accounts');
+                } else {
+                  launchCreate(sug.prompt ?? sug.title, sug.product_id);
+                }
+              }}
+              style={[styles.visualCard, { backgroundColor: colors.surface }]}
+            >
+              <View
+                style={[
+                  styles.visualCardHeader,
+                  { backgroundColor: isPromo ? colors.coralSoft : colors.accentSoft },
+                ]}
+              >
+                <Sparkles size={16} color={isPromo ? colors.coral : colors.accent} />
                 <StatusBadge
-                  label={sug.type === 'promotion' ? 'OFERTA ATIVA' : 'CATÁLOGO'}
-                  tone={sug.type === 'promotion' ? 'coral' : 'accent'}
+                  label={
+                    isPromo
+                      ? pickLang(language, { pt: 'OFERTA ATIVA', en: 'ACTIVE OFFER', fr: 'OFFRE ACTIVE', es: 'OFERTA ACTIVA' })
+                      : pickLang(language, { pt: 'SUGESTÃO IA', en: 'AI IDEA', fr: 'IDÉE IA', es: 'IDEA IA' })
+                  }
+                  tone={isPromo ? 'coral' : 'accent'}
                 />
               </View>
-            </View>
-            <View style={styles.visualCardBody}>
-              <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={2}>
-                {sug.title}
-              </Text>
-              <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={2}>
-                {sug.reason}
-              </Text>
-              <Text style={[typography.caption, { color: colors.accent, fontWeight: '700', marginTop: 4 }]}>
-                {language === 'pt' ? 'Criar publicação →' : 'Create post →'}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
+              <View style={styles.visualCardBody}>
+                <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={2}>
+                  {sug.title}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {sug.reason}
+                </Text>
+                <Text style={[typography.caption, { color: colors.accent, fontWeight: '700', marginTop: 4 }]}>
+                  {pickLang(language, {
+                    pt: 'Criar publicação →',
+                    en: 'Create post →',
+                    fr: 'Créer le post →',
+                    es: 'Crear publicación →',
+                  })}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
-      {/* Digital Presence & Attention */}
+      {/* Digital Presence & Guided Empty State */}
       <Card>
         <View style={styles.rowBetween}>
           <Text style={[typography.h3, { color: colors.textPrimary }]}>
-            {language === 'pt' ? 'Presença Digital' : 'Digital Presence'}
+            {pickLang(language, { pt: 'Canais Conectados', en: 'Connected Channels', fr: 'Réseaux Connectés', es: 'Canales Conectados' })}
           </Text>
           <Pressable onPress={() => router.push('/(tabs)/accounts')}>
             <Text style={[typography.caption, { color: colors.accent, fontWeight: '600' }]}>
-              {language === 'pt' ? 'Gerir canais' : 'Manage'}
+              {pickLang(language, { pt: 'Gerir', en: 'Manage', fr: 'Gérer', es: 'Gestionar' })}
             </Text>
           </Pressable>
         </View>
 
-        <View style={styles.channelPills}>
-          {accounts.map((acc) => (
-            <Pressable
-              key={acc.id}
+        {accounts.length === 0 ? (
+          <View style={{ gap: 10 }}>
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              {pickLang(language, {
+                pt: 'Liga o Instagram, Facebook, Google ou TikTok para publicar em 1 toque.',
+                en: 'Connect Instagram, Facebook, Google, or TikTok to publish in 1 tap.',
+                fr: 'Connectez Instagram, Facebook, Google ou TikTok pour publier en 1 clic.',
+                es: 'Conecta Instagram, Facebook, Google o TikTok para publicar en 1 toque.',
+              })}
+            </Text>
+            <Button
+              label={pickLang(language, { pt: 'Ligar primeira rede social', en: 'Connect first social account', fr: 'Connecter un réseau', es: 'Conectar primera red' })}
+              variant="secondary"
+              size="sm"
               onPress={() => router.push('/(tabs)/accounts')}
-              style={[styles.channelPill, { backgroundColor: colors.surfaceSubtle }]}
-            >
-              {acc.publishing_enabled ? (
-                <CheckCircle2 size={14} color={colors.success} />
-              ) : (
-                <Clock size={14} color={colors.warning} />
-              )}
-              <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                {PLATFORM_META[acc.platform].shortLabel}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+            />
+          </View>
+        ) : (
+          <View style={styles.channelPills}>
+            {accounts.map((acc) => (
+              <Pressable
+                key={acc.id}
+                onPress={() => router.push('/(tabs)/accounts')}
+                style={[styles.channelPill, { backgroundColor: colors.surfaceSubtle }]}
+              >
+                {acc.publishing_enabled ? (
+                  <CheckCircle2 size={14} color={colors.success} />
+                ) : (
+                  <Clock size={14} color={colors.warning} />
+                )}
+                <Text style={[typography.caption, { color: colors.textPrimary }]}>
+                  {PLATFORM_META[acc.platform].shortLabel}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
 
         {pendingAccounts.length > 0 ? (
           <View style={[styles.attentionBox, { backgroundColor: colors.warningBg }]}>
             <Text style={[typography.caption, { color: colors.warning, flex: 1 }]}>
-              {language === 'pt'
-                ? `${pendingAccounts.length} canal(is) aguardam aprovação ou localização para publicação direta.`
-                : `${pendingAccounts.length} channel(s) need approval or location setup for direct publishing.`}
+              {pickLang(language, {
+                pt: `${pendingAccounts.length} canal(is) aguardam permissão de publicação direta.`,
+                en: `${pendingAccounts.length} channel(s) need publishing permission setup.`,
+                fr: `${pendingAccounts.length} réseau(x) en attente d'autorisation de publication.`,
+                es: `${pendingAccounts.length} canal(es) pendientes de permiso de publicación.`,
+              })}
             </Text>
           </View>
         ) : null}
@@ -287,20 +346,32 @@ export default function DashboardScreen() {
               onPress={() => router.push({ pathname: '/editor', params: { id: String(pub.social_content_id) } })}
               style={[styles.scheduleRow, { backgroundColor: colors.surfaceSubtle }]}
             >
-              <Image source={DEMO_IMAGES[0]} style={styles.scheduleThumb} resizeMode="cover" />
+              <View
+                style={[
+                  styles.scheduleThumb,
+                  {
+                    backgroundColor: PLATFORM_META[pub.platform].accentColor,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                ]}
+              >
+                <CalendarClock size={18} color="#FFFFFF" />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
                   {pub.content?.title ?? `Post #${pub.social_content_id}`}
                 </Text>
                 <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                  {PLATFORM_META[pub.platform].shortLabel} · {pub.scheduled_at}
+                  {PLATFORM_META[pub.platform].shortLabel} · {formatFriendlyDate(pub.scheduled_at, language)}
                 </Text>
               </View>
-              <StatusBadge label={pub.status} tone="info" />
+              <StatusBadge label={formatPublicationStatus(pub.status, language)} tone="info" />
             </Pressable>
           ))
         )}
       </Card>
+      <View style={{ height: 84 }} />
     </Screen>
   );
 }
@@ -401,6 +472,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: 'hidden',
     ...shadows.card,
+  },
+  visualCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
   visualCardMedia: {
     width: '100%',

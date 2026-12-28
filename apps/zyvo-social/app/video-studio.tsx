@@ -79,18 +79,18 @@ const VIDEO_TAB_IDS: VideoTab[] = [
 ];
 
 const EDIT_MODES: Array<{ id: VideoEditMode; label: string; desc: string }> = [
-  { id: 'smart_edit', label: 'Smart Edit', desc: 'AI selects optimal cuts, audio, and pacing.' },
-  { id: 'social_media_short', label: 'Social Short', desc: 'Extracts top moments for Reels & TikTok.' },
-  { id: 'professional_edit', label: 'Professional Edit', desc: 'Structured scenes, subtitles, and branding.' },
-  { id: 'highlights', label: 'Highlights', desc: 'Extracts key moments into short clips.' },
-  { id: 'platform_adaptation', label: 'Platform Adaptation', desc: 'Generates optimized 9:16, 1:1 & 16:9 versions.' },
-  { id: 'custom_edit', label: 'Custom Edit', desc: 'Describe desired changes in natural language.' },
+  { id: 'smart_edit', label: 'Edição Inteligente IA', desc: 'A IA escolhe os melhores cortes, ritmo e som.' },
+  { id: 'social_media_short', label: 'Reel / TikTok Curto', desc: 'Extrai os melhores momentos para vídeos verticais.' },
+  { id: 'professional_edit', label: 'Edição Profissional', desc: 'Cenas organizadas, legendas e identidade visual.' },
+  { id: 'highlights', label: 'Melhores Momentos', desc: 'Resume o vídeo nos trechos de maior impacto.' },
+  { id: 'platform_adaptation', label: 'Adaptar Formatos', desc: 'Cria versões prontas em 9:16, 1:1 e 16:9.' },
+  { id: 'custom_edit', label: 'Instrução Personalizada', desc: 'Descreve livremente o que queres no vídeo.' },
 ];
 
 const DEPTHS: Array<{ id: VideoAnalysisDepth; label: string; desc: string }> = [
-  { id: 'basic', label: 'Basic', desc: 'Metadata + 3 frames' },
-  { id: 'standard', label: 'Standard', desc: 'Scenes + Whisper + EDL Plan' },
-  { id: 'deep', label: 'Deep Analysis', desc: '10 frames + detailed temporal analysis' },
+  { id: 'basic', label: 'Rápida', desc: 'Análise leve para cortes rápidos' },
+  { id: 'standard', label: 'Recomendada', desc: 'Análise completa de cenas, fala e cortes' },
+  { id: 'deep', label: 'Detalhada', desc: 'Máxima precisão para vídeos longos' },
 ];
 
 const MUSIC_MOODS = ['instrumental', 'energetic', 'calm', 'corporate', 'promotional'] as const;
@@ -112,10 +112,11 @@ export default function VideoStudioScreen() {
   ) as VideoTab;
 
   const [tab, setTab] = useState<VideoTab>(initialTab);
+  const [showAdvancedTabs, setShowAdvancedTabs] = useState(false);
   const [depth, setDepth] = useState<VideoAnalysisDepth>('standard');
   const [mode, setMode] = useState<VideoEditMode>('smart_edit');
   const [selectedFormats, setSelectedFormats] = useState<Array<'9:16' | '1:1' | '16:9' | '4:5'>>(['9:16', '1:1']);
-  const [customPrompt, setCustomPrompt] = useState('Mantém os momentos do espresso a ser servido e adiciona legendas curtas em português.');
+  const [customPrompt, setCustomPrompt] = useState('');
   const [addMusic, setAddMusic] = useState(true);
   const [musicMood, setMusicMood] = useState<(typeof MUSIC_MOODS)[number]>('instrumental');
   const [preserveOriginalAudio, setPreserveOriginalAudio] = useState(true);
@@ -248,52 +249,99 @@ export default function VideoStudioScreen() {
           <ArrowLeft size={18} color={colors.textPrimary} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-            AI Video Intelligence
+          <Text style={[typography.h2, { color: colors.textPrimary }]} numberOfLines={1}>
+            {language === 'pt' ? 'Estúdio de Vídeo IA' : language === 'fr' ? 'Studio Vidéo IA' : language === 'es' ? 'Estudio de Video IA' : 'AI Video Studio'}
           </Text>
           <Text style={[typography.caption, { color: colors.textMuted }]} numberOfLines={1}>
-            Motor Global ZYVO · OpenAI + FFmpeg
+            Edição inteligente com IA
           </Text>
         </View>
         <StatusBadge
-          label={caps?.ffmpeg_available ? 'FFmpeg Ativo' : 'Engine Ready'}
+          label={caps?.ffmpeg_available ? 'Pronto' : 'Ativo'}
           tone={caps?.ffmpeg_available ? 'success' : 'accent'}
         />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={[styles.tabBar, { borderBottomColor: colors.border }]}
-        contentContainerStyle={styles.tabBarContent}
-      >
-        {TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <Pressable
-              key={t.id}
-              onPress={() => {
-                setFeedback(null);
-                setErrorMsg(null);
-                setTab(t.id);
-              }}
-              style={[
-                styles.tabPill,
-                { backgroundColor: active ? colors.accent : colors.surfaceSubtle },
-              ]}
-            >
-              <Text
+      {/* Simplified 3-Step Guided Bar (Progressive Disclosure for 14 internal stages) */}
+      <View style={{ paddingHorizontal: spacing.lg, gap: 8, marginBottom: spacing.xs }}>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {(
+            [
+              { id: 'upload' as VideoTab, label: '1. Enviar', group: ['upload', 'analyzing'] },
+              { id: 'preferences' as VideoTab, label: '2. Estilo IA', group: ['preferences', 'music', 'subtitles', 'cuts', 'timeline', 'estimate'] },
+              { id: 'preview' as VideoTab, label: '3. Resultado', group: ['results', 'rendering', 'preview', 'outputs', 'insufficient', 'error'] },
+            ]
+          ).map((step) => {
+            const active = step.group.includes(tab);
+            return (
+              <Pressable
+                key={step.id}
+                onPress={() => {
+                  setFeedback(null);
+                  setErrorMsg(null);
+                  setTab(step.id);
+                }}
                 style={[
-                  typography.caption,
-                  { color: active ? '#FFFFFF' : colors.textSecondary, fontWeight: active ? '700' : '600' },
+                  styles.tabPill,
+                  {
+                    flex: 1,
+                    alignItems: 'center',
+                    backgroundColor: active ? colors.accent : colors.surfaceSubtle,
+                  },
                 ]}
               >
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  style={[
+                    typography.caption,
+                    { color: active ? '#FFFFFF' : colors.textSecondary, fontWeight: active ? '700' : '600' },
+                  ]}
+                >
+                  {step.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Pressable onPress={() => setShowAdvancedTabs((v) => !v)} style={{ alignSelf: 'flex-end' }}>
+          <Text style={[typography.micro, { color: colors.accent }]}>
+            {showAdvancedTabs ? '− Ocultar controlos avançados' : '+ Controlos avançados (música, legendas, cortes)'}
+          </Text>
+        </Pressable>
+
+        {showAdvancedTabs ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
+            {(['results', 'timeline', 'cuts', 'music', 'subtitles', 'outputs', 'estimate'] as VideoTab[]).map((advId) => {
+              const found = TABS.find((x) => x.id === advId);
+              if (!found) return null;
+              const active = tab === advId;
+              return (
+                <Pressable
+                  key={advId}
+                  onPress={() => {
+                    setFeedback(null);
+                    setErrorMsg(null);
+                    setTab(advId);
+                  }}
+                  style={[
+                    styles.tabPill,
+                    { backgroundColor: active ? colors.navy : colors.surfaceSubtle },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.micro,
+                      { color: active ? '#FFFFFF' : colors.textSecondary },
+                    ]}
+                  >
+                    {found.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+      </View>
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         {feedback && (
@@ -316,20 +364,22 @@ export default function VideoStudioScreen() {
               <View style={styles.rowBetween}>
                 <View style={styles.rowGap}>
                   <Film size={18} color={colors.accent} />
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Carregar Vídeo Original</Text>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Carregar Vídeo</Text>
                 </View>
                 <StatusBadge label="Privado" tone="neutral" />
               </View>
               <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.xs }]}>
-                O ficheiro original é preservado intacto no storage privado do ZYVO Comercial. A IA extrai metadados, frames e áudio para planear a edição automaticamente.
+                Escolhe um vídeo da galeria. A IA identifica os melhores momentos, cria legendas e adapta o formato automaticamente.
               </Text>
               <View style={[styles.dropZone, { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft }]}>
                 <Upload size={26} color={colors.accent} />
                 <Text style={[typography.h3, { color: colors.textPrimary, marginTop: spacing.xs }]}>
-                  {activeJob?.source_filename ?? 'barista_espresso_raw.mp4'}
+                  {activeJob?.source_filename ?? 'Nenhum vídeo selecionado'}
                 </Text>
                 <Text style={[typography.caption, { color: colors.textMuted }]}>
-                  MP4 / MOV · Até 250 MB · {activeJob?.metadata?.duration_seconds ?? 42}s · {activeJob?.metadata?.width ?? 1920}×{activeJob?.metadata?.height ?? 1080}
+                  {activeJob?.metadata?.duration_seconds
+                    ? `MP4 / MOV · ${activeJob.metadata.duration_seconds}s · ${activeJob.metadata.width ?? 1080}×${activeJob.metadata.height ?? 1920}`
+                    : 'MP4 / MOV · Até 250 MB'}
                 </Text>
               </View>
               <View style={{ marginTop: spacing.md }}>

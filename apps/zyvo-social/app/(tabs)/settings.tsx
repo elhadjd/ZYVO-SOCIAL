@@ -18,6 +18,7 @@ import { getDictionary, SUPPORTED_LANGUAGES } from '../../src/i18n/translations'
 import { useAuthStore, type ThemeMode } from '../../src/store/authStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
+import { pickLang } from '../../src/utils/formatters';
 
 export default function AccountSettingsScreen() {
   const router = useRouter();
@@ -33,15 +34,78 @@ export default function AccountSettingsScreen() {
 
   const initial = (company?.name || user?.name || 'Z').charAt(0).toUpperCase();
 
-  const navItems = [
-    { label: t.settings.walletCredits, icon: Wallet, color: colors.accent, route: '/wallet' as const },
-    { label: t.settings.marketplaceSetup, icon: Store, color: colors.success, route: '/marketplace-onboarding' as const },
-    { label: t.settings.socialAccounts, icon: Link2, color: colors.info, route: '/(tabs)/accounts' as const },
-    { label: t.settings.brandSettings, icon: Palette, color: colors.coral, route: '/brand-settings' as const },
-    { label: t.settings.autopilot, icon: Zap, color: colors.warning, route: '/autopilot' as const },
-    { label: t.settings.imageStudio, icon: ImageIcon, color: colors.accent, route: '/image-studio' as const },
-    { label: t.settings.videoStudio, icon: Video, color: colors.coral, route: '/video-studio' as const },
-    { label: t.settings.history, icon: History, color: colors.success, route: '/history' as const },
+  const sections = [
+    {
+      title: pickLang(language, { pt: 'Negócio & Créditos', en: 'Business & Credits', fr: 'Entreprise & Crédits', es: 'Negocio y Créditos' }),
+      items: [
+        {
+          label: t.settings.walletCredits,
+          sub: pickLang(language, { pt: 'Saldo IA e recarga rápida', en: 'AI balance & instant top-up', fr: 'Solde IA et recharge', es: 'Saldo IA y recarga' }),
+          icon: Wallet,
+          color: colors.accent,
+          route: '/wallet' as const,
+        },
+        {
+          label: t.settings.brandSettings,
+          sub: pickLang(language, { pt: 'Identidade, tom e privacidade', en: 'Brand voice, tone & privacy', fr: 'Identité, ton et confidentialité', es: 'Identidad, tono y privacidad' }),
+          icon: Palette,
+          color: colors.coral,
+          route: '/brand-settings' as const,
+        },
+        {
+          label: pickLang(language, { pt: 'Perfil Marketplace', en: 'Marketplace Profile', fr: 'Profil Marketplace', es: 'Perfil Marketplace' }),
+          sub: pickLang(language, { pt: 'Perfil público, horários e catálogo', en: 'Public profile, hours & catalog', fr: 'Profil public, horaires et catalogue', es: 'Perfil público, horarios y catálogo' }),
+          icon: Store,
+          color: colors.success,
+          route: '/marketplace-onboarding' as const,
+        },
+      ],
+    },
+    {
+      title: pickLang(language, { pt: 'Canais & Automação', en: 'Channels & Automation', fr: 'Réseaux & Automatisation', es: 'Canales y Automatización' }),
+      items: [
+        {
+          label: t.settings.socialAccounts,
+          sub: pickLang(language, { pt: 'Google, Facebook, Instagram e TikTok', en: 'Google, Facebook, Instagram & TikTok', fr: 'Google, Facebook, Instagram et TikTok', es: 'Google, Facebook, Instagram y TikTok' }),
+          icon: Link2,
+          color: colors.info,
+          route: '/(tabs)/accounts' as const,
+        },
+        {
+          label: t.settings.autopilot,
+          sub: pickLang(language, { pt: 'Publicação automática e aprovações', en: 'Automatic publishing & approvals', fr: 'Publication auto et validations', es: 'Publicación automática y aprobaciones' }),
+          icon: Zap,
+          color: colors.warning,
+          route: '/autopilot' as const,
+        },
+      ],
+    },
+    {
+      title: pickLang(language, { pt: 'Estúdios & Histórico', en: 'Studios & History', fr: 'Studios & Historique', es: 'Estudios e Historial' }),
+      items: [
+        {
+          label: t.settings.imageStudio,
+          sub: pickLang(language, { pt: 'Criar imagens promocionais IA', en: 'Generate AI visuals', fr: 'Créer des visuels IA', es: 'Crear imágenes con IA' }),
+          icon: ImageIcon,
+          color: colors.accent,
+          route: '/image-studio' as const,
+        },
+        {
+          label: pickLang(language, { pt: 'Estúdio de Vídeo IA', en: 'AI Video Studio', fr: 'Studio Vidéo IA', es: 'Estudio de Video IA' }),
+          sub: pickLang(language, { pt: 'Edição inteligente de vídeos curtos', en: 'Smart short-video editing', fr: 'Montage vidéo IA', es: 'Edición inteligente de video' }),
+          icon: Video,
+          color: colors.coral,
+          route: '/video-studio' as const,
+        },
+        {
+          label: t.settings.history,
+          sub: pickLang(language, { pt: 'Estado e registo de publicações', en: 'Publication logs & retries', fr: 'Historique et relances', es: 'Historial y reintentos' }),
+          icon: History,
+          color: colors.success,
+          route: '/history' as const,
+        },
+      ],
+    },
   ];
 
   return (
@@ -63,30 +127,42 @@ export default function AccountSettingsScreen() {
         </View>
       </Card>
 
-      {/* Studio & Workspace Menu List */}
-      <Card style={{ paddingVertical: spacing.xs, gap: 0 }}>
-        {navItems.map((item, idx) => {
-          const Icon = item.icon;
-          return (
-            <Pressable
-              key={item.route}
-              onPress={() => router.push(item.route)}
-              style={[
-                styles.menuRow,
-                idx > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
-              ]}
-            >
-              <View style={[styles.menuIcon, { backgroundColor: colors.surfaceSubtle }]}>
-                <Icon size={17} color={item.color} />
-              </View>
-              <Text style={[typography.h3, { color: colors.textPrimary, flex: 1, fontSize: 14.5 }]}>
-                {item.label}
-              </Text>
-              <ChevronRight size={17} color={colors.textMuted} />
-            </Pressable>
-          );
-        })}
-      </Card>
+      {/* Grouped Semantic Menu Sections */}
+      {sections.map((section) => (
+        <View key={section.title} style={{ gap: 6 }}>
+          <Text style={[typography.micro, { color: colors.textMuted, paddingHorizontal: 4 }]}>
+            {section.title.toUpperCase()}
+          </Text>
+          <Card style={{ paddingVertical: spacing.xs, gap: 0 }}>
+            {section.items.map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <Pressable
+                  key={item.route}
+                  onPress={() => router.push(item.route)}
+                  style={[
+                    styles.menuRow,
+                    idx > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
+                  ]}
+                >
+                  <View style={[styles.menuIcon, { backgroundColor: colors.surfaceSubtle }]}>
+                    <Icon size={17} color={item.color} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 14.5 }]}>
+                      {item.label}
+                    </Text>
+                    <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {item.sub}
+                    </Text>
+                  </View>
+                  <ChevronRight size={17} color={colors.textMuted} />
+                </Pressable>
+              );
+            })}
+          </Card>
+        </View>
+      ))}
 
       {/* 4-Language Selector (PT · EN · FR · ES) & Appearance */}
       <Card>
@@ -117,12 +193,14 @@ export default function AccountSettingsScreen() {
         </View>
       </Card>
 
-      <Button
-        label={t.settings.logout}
-        variant="danger"
-        icon={<LogOut size={16} color={colors.danger} />}
-        onPress={() => void logout()}
-      />
+      <View style={{ paddingBottom: 92 }}>
+        <Button
+          label={t.settings.logout}
+          variant="danger"
+          icon={<LogOut size={16} color={colors.danger} />}
+          onPress={() => void logout()}
+        />
+      </View>
     </Screen>
   );
 }
@@ -141,7 +219,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: 13,
+    paddingVertical: 12,
   },
   menuIcon: {
     width: 36,

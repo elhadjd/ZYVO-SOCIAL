@@ -41,24 +41,24 @@ const LEVELS: Array<{
 }> = [
   {
     id: 'assisted',
-    pt: '1. Assistido',
-    en: '1. Assisted',
-    descPt: 'A IA cria e prepara os rascunhos. Tu aprovas antes de publicar.',
-    descEn: 'AI creates drafts. You approve every post before publishing.',
+    pt: '1. Tu aprovas tudo',
+    en: '1. You approve everything',
+    descPt: 'A IA escreve e prepara os rascunhos. Nada é publicado sem a tua revisão.',
+    descEn: 'AI prepares drafts for you. Nothing is published without your review.',
   },
   {
     id: 'semi_automatic',
-    pt: '2. Semi-Automático',
-    en: '2. Semi-Automatic',
-    descPt: 'A IA cria, seleciona média e agenda. Aprovas com 1 toque.',
-    descEn: 'AI creates, picks media, and schedules. 1-tap approval.',
+    pt: '2. Aprovação em 1 toque (Recomendado)',
+    en: '2. 1-Tap Approval (Recommended)',
+    descPt: 'A IA cria, escolhe imagens e sugere horários. Só precisas tocar em Aprovar.',
+    descEn: 'AI creates, selects visuals, and schedules. Just tap Approve.',
   },
   {
     id: 'full_autopilot',
-    pt: '3. Autopilot Total',
-    en: '3. Full Autopilot',
-    descPt: 'A IA cria, adapta, valida segurança de marca e publica automaticamente.',
-    descEn: 'AI creates, adapts, runs brand-safety checks, and publishes automatically.',
+    pt: '3. 100% Automático',
+    en: '3. 100% Automatic',
+    descPt: 'A IA cria, adapta e publica sozinha nos teus canais autorizados.',
+    descEn: 'AI creates, adapts, and publishes automatically to your connected channels.',
   },
 ];
 
@@ -192,7 +192,7 @@ export default function AutopilotScreen() {
           [
             ['settings', pt ? 'Configuração' : 'Settings'],
             ['approvals', pt ? 'Aprovações' : 'Approvals'],
-            ['runs', pt ? 'Auditoria IA' : 'AI Runs'],
+            ['runs', pt ? 'Histórico' : 'History'],
           ] as Array<[AutopilotTab, string]>
         ).map(([k, lbl]) => {
           const active = tab === k;
@@ -281,11 +281,21 @@ export default function AutopilotScreen() {
                 onPress={() => setAvoidRepeats((v) => !v)}
               />
             </View>
+            <Text style={[typography.caption, { color: colors.textSecondary }]}>
+              {pt ? 'Formatos permitidos' : 'Allowed formats'}
+            </Text>
             <View style={styles.chipWrap}>
-              {['post', 'carousel', 'story', 'reel'].map((f) => (
+              {(
+                [
+                  ['post', 'Post'],
+                  ['carousel', pt ? 'Carrossel' : 'Carousel'],
+                  ['story', 'Story'],
+                  ['reel', 'Reel'],
+                ] as const
+              ).map(([f, lbl]) => (
                 <Chip
                   key={f}
-                  label={f.toUpperCase()}
+                  label={lbl}
                   selected={preferredFormats.includes(f)}
                   onPress={() =>
                     setPreferredFormats((prev) =>

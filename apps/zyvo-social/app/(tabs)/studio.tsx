@@ -19,6 +19,7 @@ import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
+import { formatCreditsCompact, formatToneLabel, pickLang } from '../../src/utils/formatters';
 import { openTokenizedWalletTopup } from '../../src/utils/walletTopup';
 
 const ALL_PLATFORMS: SocialPlatform[] = [
@@ -143,33 +144,68 @@ export default function UnifiedAiStudioScreen() {
       ? [
           { title: 'Promover destaque', msg: 'Cria uma publicação para promover o nosso Single Origin Espresso' },
           { title: 'Plano semanal', msg: 'Prepara 3 conteúdos equilibrados para toda esta semana' },
-          { title: 'Oferta fim de semana', msg: 'Cria uma campanha especial de fim de semana com 15% OFF' },
-          { title: 'Visitas à loja', msg: 'Cria uma publicação local para atrair mais clientes à loja hoje' },
+          { title: 'Oferta especial', msg: 'Cria uma campanha promocional para atrair novos clientes este fim de semana' },
+          { title: 'Novidade da marca', msg: 'Apresenta a nossa novidade principal de forma envolvente' },
         ]
       : [
-          { title: 'Spotlight product', msg: 'Create a post to promote our Single Origin Espresso' },
+          { title: 'Spotlight product', msg: 'Create a post to promote our top-selling product' },
           { title: 'Weekly plan', msg: 'Prepare 3 balanced posts for this entire week' },
           { title: 'Weekend offer', msg: 'Create a special weekend campaign for our active offer' },
-          { title: 'Store visits', msg: 'Create a local update to drive more store visits today' },
+          { title: 'Brand highlight', msg: 'Introduce our flagship offering to attract new customers' },
         ];
+
+  const zeroTypingIdeas = [
+    {
+      label: pickLang(appLang, { pt: '✦ Oferta especial', en: '✦ Special offer', fr: '✦ Offre spéciale', es: '✦ Oferta especial' }),
+      prompt: pickLang(appLang, {
+        pt: 'Criar uma campanha promocional irresistível para atrair novos clientes esta semana.',
+        en: 'Create an irresistible promotional campaign to attract new customers this week.',
+        fr: 'Créer une campagne promotionnelle attractive pour attirer de nouveaux clients cette semaine.',
+        es: 'Crear una campaña promocional atractiva para atraer nuevos clientes esta semana.',
+      }),
+    },
+    {
+      label: pickLang(appLang, { pt: 'Novidade', en: 'New arrival', fr: 'Nouveauté', es: 'Novedad' }),
+      prompt: pickLang(appLang, {
+        pt: 'Apresentar a nossa novidade principal destacando os benefícios reais para o cliente.',
+        en: 'Showcase our newest offering highlighting real customer benefits.',
+        fr: 'Présenter notre nouveauté principale en mettant en valeur les bénéfices clients.',
+        es: 'Presentar nuestra novedad principal destacando los beneficios reales.',
+      }),
+    },
+    {
+      label: pickLang(appLang, { pt: 'Dica útil', en: 'Quick tip', fr: 'Conseil utile', es: 'Consejo útil' }),
+      prompt: pickLang(appLang, {
+        pt: 'Partilhar uma dica prática e educativa útil para o nosso público-alvo.',
+        en: 'Share a practical educational tip useful for our target audience.',
+        fr: 'Partager un conseil pratique et utile pour notre audience.',
+        es: 'Compartir un consejo práctico y educativo útil para nuestro público.',
+      }),
+    },
+  ];
 
   return (
     <Screen>
       <PageHeader
-        title={mode === 'create' ? (appLang === 'pt' ? 'Criar com IA' : 'Create with AI') : (appLang === 'pt' ? 'Assistente IA' : 'AI Assistant')}
-        subtitle={
-          appLang === 'pt'
-            ? 'Crie uma vez — a IA adapta automaticamente para cada rede.'
-            : 'Create once — AI adapts automatically for every platform.'
+        title={
+          mode === 'create'
+            ? pickLang(appLang, { pt: 'Criar com IA', en: 'Create with AI', fr: 'Créer avec IA', es: 'Crear con IA' })
+            : pickLang(appLang, { pt: 'Assistente IA', en: 'AI Assistant', fr: 'Assistant IA', es: 'Asistente IA' })
         }
+        subtitle={pickLang(appLang, {
+          pt: 'Escolhe uma ideia ou produto — a IA cria e adapta tudo.',
+          en: 'Pick an idea or product — AI creates and adapts everything.',
+          fr: "Choisissez une idée ou un produit — l'IA prépare tout.",
+          es: 'Elige una idea o producto — la IA crea y adapta todo.',
+        })}
         right={
           estimate ? (
             <Pressable onPress={() => router.push('/wallet')}>
               <StatusBadge
                 label={
                   estimate.pricing_configured
-                    ? `${estimate.currency} ${estimate.estimated_cost.toFixed(2)}`
-                    : `${estimate.currency} ${estimate.available_balance.toFixed(2)}`
+                    ? formatCreditsCompact(estimate.estimated_cost, estimate.currency, appLang)
+                    : formatCreditsCompact(estimate.available_balance, estimate.currency, appLang)
                 }
                 tone={estimate.sufficient_balance ? 'accent' : 'danger'}
               />
@@ -186,7 +222,7 @@ export default function UnifiedAiStudioScreen() {
         >
           <Wand2 size={15} color={mode === 'create' ? colors.accent : colors.textSecondary} />
           <Text style={[typography.caption, { color: mode === 'create' ? colors.textPrimary : colors.textSecondary, fontWeight: '600' }]}>
-            {appLang === 'pt' ? 'Criar Publicação' : 'Create Post'}
+            {pickLang(appLang, { pt: 'Criar Publicação', en: 'Create Post', fr: 'Créer un Post', es: 'Crear Publicación' })}
           </Text>
         </Pressable>
         <Pressable
@@ -195,7 +231,7 @@ export default function UnifiedAiStudioScreen() {
         >
           <Bot size={15} color={mode === 'assistant' ? colors.accent : colors.textSecondary} />
           <Text style={[typography.caption, { color: mode === 'assistant' ? colors.textPrimary : colors.textSecondary, fontWeight: '600' }]}>
-            {appLang === 'pt' ? 'Assistente IA' : 'AI Assistant'}
+            {pickLang(appLang, { pt: 'Assistente IA', en: 'AI Assistant', fr: 'Assistant IA', es: 'Asistente IA' })}
           </Text>
         </Pressable>
       </View>
@@ -215,7 +251,7 @@ export default function UnifiedAiStudioScreen() {
           <Text style={[typography.caption, { color: colors.danger }]}>{errorBanner.message}</Text>
           {errorBanner.topupUrl ? (
             <Button
-              label={appLang === 'pt' ? 'Carregar Créditos IA' : 'Top Up AI Credits'}
+              label={pickLang(appLang, { pt: 'Carregar Créditos IA', en: 'Top Up AI Credits', fr: 'Recharger Crédits IA', es: 'Recargar Créditos IA' })}
               variant="primary"
               size="sm"
               onPress={() => {
@@ -234,10 +270,15 @@ export default function UnifiedAiStudioScreen() {
 
       {mode === 'create' ? (
         <>
-          {/* Visual Product Picker from ZYVO Commercial */}
+          {/* Visual Product Picker from ZYVO Commercial — auto-fills campaign prompt on tap */}
           <View style={{ gap: spacing.sm }}>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              {appLang === 'pt' ? '1. Escolher produto ou oferta do Comercial (opcional)' : '1. Pick a Commercial product or offer (optional)'}
+              {pickLang(appLang, {
+                pt: '1. Escolher produto do catálogo (preenche automaticamente)',
+                en: '1. Pick a catalog product (auto-fills campaign)',
+                fr: '1. Choisir un produit du catalogue (remplissage auto)',
+                es: '1. Elegir producto del catálogo (rellena automáticamente)',
+              })}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.prodRow}>
               {(catalogQuery.data?.data ?? []).slice(0, 12).map((prod) => {
@@ -246,7 +287,20 @@ export default function UnifiedAiStudioScreen() {
                 return (
                   <Pressable
                     key={prod.id}
-                    onPress={() => setSelectedProductId(selected ? null : prod.id)}
+                    onPress={() => {
+                      const nextId = selected ? null : prod.id;
+                      setSelectedProductId(nextId);
+                      if (nextId && !instruction.trim()) {
+                        setInstruction(
+                          pickLang(appLang, {
+                            pt: `Promover "${prod.name}" destacando os seus benefícios e incentivando o cliente a saber mais.`,
+                            en: `Promote "${prod.name}" highlighting its key benefits and encouraging customers to learn more.`,
+                            fr: `Promouvoir « ${prod.name} » en mettant en valeur ses bénéfices clients.`,
+                            es: `Promocionar "${prod.name}" destacando sus beneficios principales.`,
+                          })
+                        );
+                      }
+                    }}
                     style={[
                       styles.prodCard,
                       { backgroundColor: colors.surface, borderColor: selected ? colors.accent : 'transparent', borderWidth: 2 },
@@ -271,6 +325,18 @@ export default function UnifiedAiStudioScreen() {
                 );
               })}
             </ScrollView>
+          </View>
+
+          {/* Zero-Typing 1-Tap Quick Ideas */}
+          <View style={styles.chipWrap}>
+            {zeroTypingIdeas.map((idea) => (
+              <Chip
+                key={idea.label}
+                label={idea.label}
+                selected={instruction === idea.prompt}
+                onPress={() => setInstruction(idea.prompt)}
+              />
+            ))}
           </View>
 
           {selectedProductId && (catalogQuery.data?.data ?? []).find((p) => p.id === selectedProductId) ? (
@@ -338,7 +404,7 @@ export default function UnifiedAiStudioScreen() {
               <View style={{ gap: spacing.sm }}>
                 <View style={styles.chipWrap}>
                   {TONES.map((item) => (
-                    <Chip key={item} label={item} selected={tone === item} onPress={() => setTone(item)} />
+                    <Chip key={item} label={formatToneLabel(item, appLang)} selected={tone === item} onPress={() => setTone(item)} />
                   ))}
                 </View>
                 <View style={styles.chipWrap}>
@@ -354,9 +420,12 @@ export default function UnifiedAiStudioScreen() {
               label={
                 generateMutation.isPending
                   ? t.aiContent.generating
-                  : appLang === 'pt'
-                    ? `Gerar para ${targetPlatforms.length} redes`
-                    : `Generate for ${targetPlatforms.length} platforms`
+                  : pickLang(appLang, {
+                      pt: `Gerar para ${targetPlatforms.length} redes`,
+                      en: `Generate for ${targetPlatforms.length} platforms`,
+                      fr: `Générer pour ${targetPlatforms.length} réseaux`,
+                      es: `Generar para ${targetPlatforms.length} redes`,
+                    })
               }
               variant="spark"
               icon={<Sparkles size={16} color="#FFFFFF" />}
@@ -367,15 +436,21 @@ export default function UnifiedAiStudioScreen() {
           </Card>
 
           {/* Creative Studios Row */}
-          <View style={styles.studioRow}>
+          <View style={[styles.studioRow, { paddingBottom: 92 }]}>
             <Pressable onPress={() => router.push('/image-studio')} style={[styles.studioTile, { backgroundColor: colors.surface }]}>
               <ImageIcon size={20} color={colors.accent} />
-              <Text style={[typography.h3, { color: colors.textPrimary }]}>Image Studio</Text>
-              <Text style={[typography.micro, { color: colors.textMuted }]}>Visuais com IA</Text>
+              <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                {pickLang(appLang, { pt: 'Estúdio de Imagem', en: 'Image Studio', fr: 'Studio Image', es: 'Estudio de Imagen' })}
+              </Text>
+              <Text style={[typography.micro, { color: colors.textMuted }]}>
+                {pickLang(appLang, { pt: 'Visuais com IA', en: 'AI visuals', fr: 'Visuels IA', es: 'Visuales IA' })}
+              </Text>
             </Pressable>
             <Pressable onPress={() => router.push('/video-studio')} style={[styles.studioTile, { backgroundColor: colors.surface }]}>
               <Video size={20} color={colors.coral} />
-              <Text style={[typography.h3, { color: colors.textPrimary }]}>Video Studio</Text>
+              <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                {pickLang(appLang, { pt: 'Estúdio de Vídeo', en: 'Video Studio', fr: 'Studio Vidéo', es: 'Estudio de Video' })}
+              </Text>
               <Text style={[typography.micro, { color: colors.textMuted }]}>Reels & TikTok</Text>
             </Pressable>
           </View>

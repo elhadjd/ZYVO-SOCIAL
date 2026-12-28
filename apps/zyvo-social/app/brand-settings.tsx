@@ -9,6 +9,7 @@ import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { formatToneLabel } from '../src/utils/formatters';
 
 const TONES: ToneOfVoice[] = ['professional', 'friendly', 'bold', 'luxury', 'educational', 'playful'];
 
@@ -217,6 +218,8 @@ export default function BrandSettingsScreen() {
                 setIsOnlineOnly(val);
                 if (val) setShowAddressInContent(false);
               }}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor={colors.border}
               trackColor={{ false: colors.border, true: colors.accent }}
             />
           </View>
@@ -246,6 +249,8 @@ export default function BrandSettingsScreen() {
               <Switch
                 value={showAddressInContent}
                 onValueChange={setShowAddressInContent}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor={colors.border}
                 trackColor={{ false: colors.border, true: colors.accent }}
               />
             </View>
@@ -256,7 +261,7 @@ export default function BrandSettingsScreen() {
           <Text style={[typography.caption, { color: colors.textSecondary }]}>{t.brand.tone}</Text>
           <View style={styles.chipWrap}>
             {TONES.map((item) => (
-              <Chip key={item} label={item} selected={tone === item} onPress={() => setTone(item)} />
+              <Chip key={item} label={formatToneLabel(item, appLang)} selected={tone === item} onPress={() => setTone(item)} />
             ))}
           </View>
         </View>

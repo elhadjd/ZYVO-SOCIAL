@@ -8,21 +8,11 @@ import { Button, Card, PageHeader, Screen, SectionTitle, StateView, StatusBadge 
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { formatCreditsCompact, formatWalletStatus } from '../src/utils/formatters';
 import { openTokenizedWalletTopup } from '../src/utils/walletTopup';
 
-function formatAmount(amount: number, currency: string, language: string): string {
-  if (currency.toUpperCase() === 'CREDITS') {
-    const unit =
-      language === 'pt'
-        ? 'créditos'
-        : language === 'fr'
-          ? 'crédits'
-          : language === 'es'
-            ? 'créditos'
-            : 'credits';
-    return `${amount.toFixed(2)} ${unit}`;
-  }
-  return `${currency} ${amount.toFixed(2)}`;
+function formatAmount(amount: number, currency: string, language: 'pt' | 'en' | 'fr' | 'es'): string {
+  return formatCreditsCompact(amount, currency, language);
 }
 
 export default function WalletScreen() {
@@ -157,7 +147,7 @@ export default function WalletScreen() {
             <Wallet size={16} color="#E5E0FF" />
             <Text style={styles.cardTag}>ZYVO AI CREDITS</Text>
           </View>
-          <StatusBadge label={wallet.status.toUpperCase()} tone="success" />
+          <StatusBadge label={formatWalletStatus(wallet.status, language)} tone="success" />
         </View>
 
         <View style={{ marginVertical: spacing.xs }}>

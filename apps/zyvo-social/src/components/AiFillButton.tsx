@@ -12,6 +12,13 @@ const LABELS: Record<SupportedLanguage, string> = {
   es: 'Rellenar con IA',
 };
 
+const LOADING_LABELS: Record<SupportedLanguage, string> = {
+  pt: 'A gerar...',
+  en: 'Generating...',
+  fr: 'Génération...',
+  es: 'Generando...',
+};
+
 export function AiFillButton({
   field,
   currentValue,
@@ -65,8 +72,8 @@ export function AiFillButton({
         styles.pill,
         {
           backgroundColor: colors.accentSoft,
-          borderColor: colors.accent,
-          opacity: loading ? 0.7 : pressed ? 0.8 : 1,
+          borderColor: colors.accentBorder,
+          opacity: loading ? 0.78 : pressed ? 0.8 : 1,
         },
       ]}
       accessibilityRole="button"
@@ -78,7 +85,7 @@ export function AiFillButton({
         <Sparkles size={11} color={colors.accent} />
       )}
       <Text maxFontSizeMultiplier={1.2} style={[styles.label, { color: colors.accent }]}>
-        {LABELS[effectiveLang] ?? LABELS.pt}
+        {loading ? LOADING_LABELS[effectiveLang] ?? LOADING_LABELS.pt : LABELS[effectiveLang] ?? LABELS.pt}
       </Text>
     </Pressable>
   );

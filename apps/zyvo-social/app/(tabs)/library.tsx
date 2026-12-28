@@ -51,7 +51,7 @@ export default function SmartMediaLibraryScreen() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
-  const [carouselAssetIds, setCarouselAssetIds] = useState<number[]>([1, 2]);
+  const [carouselAssetIds, setCarouselAssetIds] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -302,18 +302,47 @@ export default function SmartMediaLibraryScreen() {
               </View>
 
               {/* Tags */}
-              <View style={styles.chipWrap}>
-                {(activeAsset.tags ?? ['product', 'editorial', 'coffee', 'promo']).map((tg) => (
-                  <StatusBadge key={tg} label={`#${tg}`} tone="neutral" />
-                ))}
-              </View>
+              {Array.isArray(activeAsset.tags) && activeAsset.tags.length > 0 ? (
+                <View style={styles.chipWrap}>
+                  {activeAsset.tags.map((tg) => (
+                    <StatusBadge key={tg} label={`#${tg}`} tone="neutral" />
+                  ))}
+                </View>
+              ) : null}
+
+              {/* Direct 1-Tap Workflow Initiation */}
+              <Button
+                label={
+                  activeAsset.asset_type === 'video'
+                    ? pt
+                      ? 'Editar vídeo com IA'
+                      : 'Edit video with AI'
+                    : pt
+                      ? 'Criar publicação com esta imagem'
+                      : 'Create post with this image'
+                }
+                variant="spark"
+                icon={<Wand2 size={15} color="#FFFFFF" />}
+                onPress={() => {
+                  if (activeAsset.asset_type === 'video') {
+                    router.push('/video-studio');
+                  } else {
+                    router.push({
+                      pathname: '/(tabs)/studio',
+                      params: {
+                        prompt: activeAsset.ai_analysis?.summary || `Criar publicação destacando ${activeAsset.original_filename || 'este produto'}`,
+                      },
+                    });
+                  }
+                }}
+              />
             </View>
           </Card>
 
           {/* Autopilot Authorization Policy */}
           <Card style={{ gap: 10 }}>
             <Text style={[typography.h3, { color: colors.textPrimary }]}>
-              {pt ? 'Autorização para Autopilot' : 'Autopilot Authorization Policy'}
+              {pt ? 'Uso no Autopilot' : 'Autopilot Usage'}
             </Text>
             <View style={styles.chipWrap}>
               {(Object.keys(POLICY_LABELS) as AssetAutopilotPolicy[]).map((pol) => (
@@ -327,16 +356,16 @@ export default function SmartMediaLibraryScreen() {
             </View>
           </Card>
 
-          {/* Real PHP GD Image Adaptation Presets */}
+          {/* Aspect Ratio Adaptation Presets */}
           <Card style={{ gap: 10 }}>
             <View style={styles.rowBetween}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Crop size={16} color={colors.accent} />
                 <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                  {pt ? 'Adaptar Formato (PHP GD)' : 'Adapt Aspect Ratio (PHP GD)'}
+                  {pt ? 'Ajustar Formato para Redes' : 'Adapt Social Aspect Ratio'}
                 </Text>
               </View>
-              <StatusBadge label="AUTO CROP" tone="success" />
+              <StatusBadge label={pt ? 'AUTO' : 'AUTO'} tone="success" />
             </View>
             <View style={styles.chipWrap}>
               {(['1:1', '4:5', '9:16', '1.91:1'] as const).map((preset) => (

@@ -15,6 +15,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       NSPhotoLibraryUsageDescription: 'ZYVO Social needs access to your photo library to attach images and videos to social posts.',
       NSCameraUsageDescription: 'ZYVO Social needs camera access to capture product photos and short videos for social posts.',
+      NSMicrophoneUsageDescription: 'ZYVO Social needs microphone access when recording short promotional videos.',
+      ITSAppUsesNonExemptEncryption: false,
     },
   },
   android: {
@@ -45,7 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
   extra: {
-    apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://app.zyvoerp.com',
+    apiBaseUrl: (process.env.EXPO_PUBLIC_API_BASE_URL ?? 'https://app.zyvoerp.com').trim().replace(/\/+$/, ''),
     eas: {
       projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '',
     },
