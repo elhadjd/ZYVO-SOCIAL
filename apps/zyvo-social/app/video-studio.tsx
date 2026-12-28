@@ -129,6 +129,7 @@ export default function VideoStudioScreen() {
   }, [language]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [createdJob, setCreatedJob] = useState<VideoJobRecord | null>(null);
 
   const capQuery = useQuery({
     queryKey: ['video-engine-capabilities'],
@@ -145,9 +146,27 @@ export default function VideoStudioScreen() {
     queryFn: () => apiClient.listVideoJobs(),
   });
 
-  const activeJob: VideoJobRecord | undefined = jobsQuery.data?.data?.[0];
+  const activeJob: VideoJobRecord | undefined =
+    (createdJob
+      ? jobsQuery.data?.data?.find((j) => j.uuid === createdJob.uuid) ?? createdJob
+      : jobsQuery.data?.data?.[0]);
   const estimate = estimateQuery.data;
   const caps = capQuery.data;
+
+  const requireActiveJobUuid = (): string => {
+    if (!activeJob?.uuid) {
+      throw new Error(
+        language === 'pt'
+          ? 'Seleciona e carrega primeiro um vídeo na etapa 1 antes de continuar.'
+          : language === 'fr'
+            ? 'Sélectionnez et importez d’abord une vidéo à l’étape 1 avant de continuer.'
+            : language === 'es'
+              ? 'Selecciona y sube primero un video en el paso 1 antes de continuar.'
+              : 'Select and upload a video in step 1 before continuing.'
+      );
+    }
+    return activeJob.uuid;
+  };
 
   const uploadMutation = useMutation({
     mutationFn: async () => {
@@ -158,25 +177,41 @@ export default function VideoStudioScreen() {
       });
       if (picked.canceled || !picked.assets?.[0]) return null;
       const asset = picked.assets[0];
-      return apiClient.uploadAsset({
+      const uploaded = await apiClient.uploadAsset({
         uri: asset.uri,
         name: asset.fileName || `video_${Date.now()}.mp4`,
         type: asset.mimeType || 'video/mp4',
       });
+      const created = await apiClient.createVideoJob({
+        source_asset_id: uploaded.data.id,
+        analysis_depth: depth,
+        edit_mode: mode,
+        language,
+        target_formats: selectedFormats,
+        custom_instructions: customPrompt.trim() || undefined,
+      });
+      return created.job;
     },
-    onSuccess: (res) => {
-      if (res) {
-        setFeedback('Vídeo carregado em armazenamento privado. Pronto para análise IA.');
+    onSuccess: (job) => {
+      if (job) {
+        setErrorMsg(null);
+        setCreatedJob(job);
+        setFeedback(
+          language === 'pt'
+            ? 'Vídeo carregado em armazenamento privado. Pronto para análise IA.'
+            : 'Video uploaded to private storage. Ready for AI analysis.'
+        );
         void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
       }
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Erro no upload.'),
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Erro no upload.'),
   });
 
   const analyzeMutation = useMutation({
-    mutationFn: () => apiClient.analyzeVideoJob(activeJob?.uuid ?? 'demo-job-1'),
-    onSuccess: () => {
+    mutationFn: async () => apiClient.analyzeVideoJob(requireActiveJobUuid()),
+    onSuccess: (res) => {
       setErrorMsg(null);
+      if (res?.job) setCreatedJob(res.job);
       setFeedback('Análise IA concluída e plano EDL validado.');
       void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
       setTab('results');
@@ -185,14 +220,14 @@ export default function VideoStudioScreen() {
       if (err instanceof ApiError && err.status === 402) {
         setTab('insufficient');
       } else {
-        setErrorMsg(err instanceof ApiError ? err.message : 'Falha na análise IA.');
+        setErrorMsg(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Falha na análise IA.');
       }
     },
   });
 
   const savePlanMutation = useMutation({
-    mutationFn: () =>
-      apiClient.updateVideoPlan(activeJob?.uuid ?? 'demo-job-1', {
+    mutationFn: async () =>
+      apiClient.updateVideoPlan(requireActiveJobUuid(), {
         edit_mode: mode,
         target_formats: selectedFormats,
         audio_preferences: {
@@ -208,28 +243,36 @@ export default function VideoStudioScreen() {
           language: subtitleLang,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      if (res?.job) setCreatedJob(res.job);
       setFeedback('Plano de edição (EDL) atualizado e validado no servidor.');
       void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
     },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Erro ao guardar plano.'),
   });
 
   const renderMutation = useMutation({
-    mutationFn: () => apiClient.renderVideoJob(activeJob?.uuid ?? 'demo-job-1'),
-    onSuccess: () => {
+    mutationFn: async () => apiClient.renderVideoJob(requireActiveJobUuid()),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      if (res?.job) setCreatedJob(res.job);
       setFeedback('Renderização FFmpeg concluída e validada com FFprobe.');
       void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
       setTab('outputs');
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Erro na renderização.'),
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Erro na renderização.'),
   });
 
   const retryMutation = useMutation({
-    mutationFn: () => apiClient.retryVideoJob(activeJob?.uuid ?? 'demo-job-1'),
-    onSuccess: () => {
+    mutationFn: async () => apiClient.retryVideoJob(requireActiveJobUuid()),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      if (res?.job) setCreatedJob(res.job);
       setFeedback('Retry idempotente executado sem cobrança duplicada de créditos IA.');
       void qc.invalidateQueries({ queryKey: ['video-engine-jobs'] });
     },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Erro ao repetir tarefa.'),
   });
 
   const toggleFormat = (fmt: '9:16' | '1:1' | '16:9' | '4:5') => {
@@ -836,16 +879,41 @@ export default function VideoStudioScreen() {
                   <Text style={[typography.h3, { color: colors.textPrimary }]}>Total Estimado</Text>
                   <Text style={[typography.h2, { color: colors.accent }]}>${(estimate?.estimated_cost ?? 0.35).toFixed(2)} {estimate?.currency ?? 'USD'}</Text>
                 </View>
-                <Text style={[typography.micro, { color: colors.success, marginTop: 6 }]}>
-                  Saldo disponível no Comercial: ${(estimate?.available_balance ?? 42.5).toFixed(2)} {estimate?.currency ?? 'USD'}
-                </Text>
+                {(() => {
+                  const avail = estimate?.available_balance ?? 0;
+                  const cost = estimate?.estimated_cost ?? 0.35;
+                  const hasEnough = avail >= cost;
+                  return (
+                    <Text style={[typography.micro, { color: hasEnough ? colors.success : colors.danger, marginTop: 6 }]}>
+                      Saldo disponível no Comercial: ${avail.toFixed(2)} {estimate?.currency ?? 'USD'}
+                      {!hasEnough ? ' · Saldo insuficiente' : ''}
+                    </Text>
+                  );
+                })()}
               </View>
-              <View style={{ marginTop: spacing.md }}>
-                <Button
-                  label="Autorizar Créditos e Iniciar Análise IA"
-                  loading={analyzeMutation.isPending}
-                  onPress={() => analyzeMutation.mutate()}
-                />
+              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                {!activeJob ? (
+                  <Button
+                    label="Selecionar Vídeo Primeiro"
+                    icon={<Upload size={16} color="#FFFFFF" />}
+                    onPress={() => {
+                      setErrorMsg(null);
+                      setTab('upload');
+                    }}
+                  />
+                ) : (estimate?.available_balance ?? 0) < (estimate?.estimated_cost ?? 0.35) ? (
+                  <Button
+                    label="Carregar Créditos IA"
+                    icon={<Wallet size={16} color="#FFFFFF" />}
+                    onPress={() => router.push('/wallet')}
+                  />
+                ) : (
+                  <Button
+                    label="Autorizar Créditos e Iniciar Análise IA"
+                    loading={analyzeMutation.isPending}
+                    onPress={() => analyzeMutation.mutate()}
+                  />
+                )}
               </View>
             </Card>
           </View>
@@ -864,7 +932,7 @@ export default function VideoStudioScreen() {
               </Text>
               <View style={[styles.infoBox, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
                 <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                  Necessário: $0.35 USD · Disponível: $0.05 USD
+                  Necessário: ${(estimate?.estimated_cost ?? 0.35).toFixed(2)} {estimate?.currency ?? 'USD'} · Disponível: ${(estimate?.available_balance ?? 0).toFixed(2)} {estimate?.currency ?? 'USD'}
                 </Text>
                 <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 4 }]}>
                   Carrega créditos na carteira oficial do ZYVO Comercial para desbloquear a análise IA.

@@ -125,8 +125,8 @@ export default function PlatformPreviewScreen() {
       {/* Authentic Native Platform Visual Mockup */}
       <PlatformMockup
         platform={selectedPlatform}
-        brandName={company?.name || 'ZYVO Roasters'}
-        handle="@zyvoroasters"
+        brandName={company?.name || 'ZYVO Social'}
+        handle={`@${(company?.name || 'zyvosocial').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'zyvosocial'}`}
         caption={captionText}
         cta={contentQuery.data?.data.call_to_action}
         imageUri={imageUri}

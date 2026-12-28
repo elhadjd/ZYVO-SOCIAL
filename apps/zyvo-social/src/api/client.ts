@@ -983,6 +983,21 @@ export class ZyvoSocialApiClient {
     return this.request('/video-engine/jobs');
   }
 
+  createVideoJob(payload: {
+    source_asset_id: number;
+    analysis_depth?: import('@zyvo/social-contracts').VideoAnalysisDepth;
+    edit_mode?: import('@zyvo/social-contracts').VideoEditMode;
+    language?: string;
+    custom_instructions?: string;
+    target_formats?: Array<'9:16' | '1:1' | '16:9' | '4:5'>;
+    idempotency_key?: string;
+  }): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
+    return this.request('/video-engine/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   analyzeVideoJob(uuid: string, forceRefresh = false): Promise<{ job: import('@zyvo/social-contracts').VideoJobRecord }> {
     return this.request(`/video-engine/jobs/${encodeURIComponent(uuid)}/analyze`, {
       method: 'POST',
