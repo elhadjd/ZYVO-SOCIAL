@@ -55,7 +55,8 @@ export default function AiImageStudioScreen() {
     mutationFn: async () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
-        quality: 0.9,
+        quality: 0.75,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       });
       if (result.canceled || !result.assets?.[0]) {
         return null;

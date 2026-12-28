@@ -116,12 +116,24 @@ export class ZyvoSocialApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
+    const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
     const isLongRunning =
-      init.body instanceof FormData ||
+      isFormData ||
       path.startsWith('/ai/') ||
       path.startsWith('/video-engine') ||
       path.includes('/generate-');
-    const effectiveTimeoutMs = timeoutMs ?? (isLongRunning ? 60000 : 15000);
+    const effectiveTimeoutMs = timeoutMs ?? (isLongRunning ? 120000 : 15000);
+
+    // On React Native (iOS/Android), XMLHttpRequest handles multipart FormData far more reliably than fetch+AbortController.
+    if (isFormData && typeof XMLHttpRequest !== 'undefined' && typeof document === 'undefined') {
+      return this.uploadViaXhr<T>(
+        `${this.baseUrl}/api/v1/social${path}`,
+        init.body as FormData,
+        headers,
+        effectiveTimeoutMs,
+        lang
+      );
+    }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timeoutId = controller
@@ -133,7 +145,7 @@ export class ZyvoSocialApiClient {
       response = await fetch(`${this.baseUrl}/api/v1/social${path}`, {
         ...init,
         headers,
-        signal: init.signal ?? controller?.signal,
+        signal: init.signal ?? (isFormData ? undefined : controller?.signal),
       });
     } catch (err) {
       const isAbort =
@@ -383,9 +395,109 @@ export class ZyvoSocialApiClient {
     return this.request<PaginatedResponse<SocialContentAsset>>(`/assets${qs}`);
   }
 
+  private uploadViaXhr<T>(
+    url: string,
+    body: FormData,
+    headers: Record<string, string>,
+    timeoutMs: number,
+    lang: SupportedLanguage
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url, true);
+      xhr.timeout = timeoutMs;
+
+      for (const [k, v] of Object.entries(headers)) {
+        if (k.toLowerCase() === 'content-type') continue;
+        xhr.setRequestHeader(k, v);
+      }
+
+      xhr.onload = () => {
+        const text = xhr.responseText || '';
+        let json: Record<string, unknown> = {};
+        if (text) {
+          try {
+            json = JSON.parse(text) as Record<string, unknown>;
+          } catch {
+            json = { message: text.slice(0, 200) };
+          }
+        }
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(json as T);
+          return;
+        }
+
+        if (xhr.status === 401) {
+          this.config.onUnauthorized?.();
+        }
+
+        if (xhr.status === 413) {
+          const tooLarge: Record<SupportedLanguage, string> = {
+            pt: 'O ficheiro é demasiado grande para o limite do servidor (413). Tenta um ficheiro mais pequeno.',
+            en: 'File is too large for the server upload limit (413). Try a smaller file.',
+            fr: 'Le fichier dépasse la taille maximale autorisée par le serveur (413).',
+            es: 'El archivo supera el tamaño máximo permitido por el servidor (413).',
+          };
+          reject(new ApiError(tooLarge[lang], 413, 'payload_too_large'));
+          return;
+        }
+
+        const message =
+          typeof json.message === 'string' && json.message
+            ? json.message
+            : `Upload failed with status ${xhr.status}`;
+        reject(
+          new ApiError(
+            message,
+            xhr.status,
+            typeof json.code === 'string' ? json.code : undefined,
+            typeof json.provider === 'string' ? json.provider : undefined,
+            (json.errors as Record<string, string[]> | undefined) ?? undefined,
+            typeof json.topup_url === 'string' ? json.topup_url : undefined
+          )
+        );
+      };
+
+      xhr.ontimeout = () => {
+        const msg: Record<SupportedLanguage, string> = {
+          pt: `Tempo limite excedido ao enviar ficheiro para ${this.baseUrl}.`,
+          en: `File upload timed out while sending to ${this.baseUrl}.`,
+          fr: `Délai d'attente dépassé lors de l'envoi du fichier vers ${this.baseUrl}.`,
+          es: `Tiempo de espera agotado al subir el archivo a ${this.baseUrl}.`,
+        };
+        reject(new ApiError(msg[lang], 408, 'upload_timeout'));
+      };
+
+      xhr.onerror = () => {
+        const msg: Record<SupportedLanguage, string> = {
+          pt: `Falha de rede ao enviar o ficheiro para ${this.baseUrl}. Verifica o tamanho do ficheiro e a ligação.`,
+          en: `Network error while uploading file to ${this.baseUrl}. Check file size and connection.`,
+          fr: `Erreur réseau lors de l'envoi du fichier vers ${this.baseUrl}.`,
+          es: `Error de red al subir el archivo a ${this.baseUrl}.`,
+        };
+        reject(new ApiError(msg[lang], 0, 'upload_network_error'));
+      };
+
+      xhr.send(body);
+    });
+  }
+
   uploadAsset(file: { uri: string; name: string; type: string }, socialContentId?: number): Promise<{ data: SocialContentAsset }> {
+    const rawName = (file.name || `media_${Date.now()}.jpg`).replace(/[^A-Za-z0-9._-]/g, '_');
+    const safeType =
+      file.type && file.type.includes('/')
+        ? file.type
+        : rawName.toLowerCase().endsWith('.mp4') || rawName.toLowerCase().endsWith('.mov')
+          ? 'video/mp4'
+          : 'image/jpeg';
+
     const form = new FormData();
-    form.append('file', file as unknown as Blob);
+    form.append('file', {
+      uri: file.uri,
+      name: rawName,
+      type: safeType,
+    } as unknown as Blob);
     if (socialContentId) {
       form.append('social_content_id', String(socialContentId));
     }

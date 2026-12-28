@@ -75,7 +75,8 @@ export default function SmartMediaLibraryScreen() {
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         allowsMultipleSelection: true,
-        quality: 0.85,
+        quality: 0.75,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       });
       if (picked.canceled || !picked.assets.length) return null;
       const uploaded: SmartMediaAsset[] = [];

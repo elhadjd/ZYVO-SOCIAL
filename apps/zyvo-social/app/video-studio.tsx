@@ -152,7 +152,8 @@ export default function VideoStudioScreen() {
     mutationFn: async () => {
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos'],
-        quality: 0.9,
+        quality: 0.8,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       });
       if (picked.canceled || !picked.assets?.[0]) return null;
       const asset = picked.assets[0];
