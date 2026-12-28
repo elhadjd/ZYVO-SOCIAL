@@ -542,14 +542,22 @@ export class ZyvoSocialApiClient {
     return this.request('/accounts/sync', { method: 'POST' });
   }
 
-  startOAuth(platform: SocialPlatform): Promise<{
+  startOAuth(
+    platform: SocialPlatform,
+    appRedirectUri?: string
+  ): Promise<{
     configured: boolean;
     platform: SocialPlatform;
     authorization_url?: string;
+    callback_url?: string;
+    app_return_url?: string;
     required_scopes?: string[];
     message?: string;
   }> {
-    return this.request(`/accounts/${platform}/oauth/start`, { method: 'POST' });
+    return this.request(`/accounts/${platform}/oauth/start`, {
+      method: 'POST',
+      body: JSON.stringify(appRedirectUri ? { app_redirect_uri: appRedirectUri } : {}),
+    });
   }
 
   disconnectAccount(accountId: number): Promise<{ message: string }> {

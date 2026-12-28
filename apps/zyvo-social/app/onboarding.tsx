@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import {
   AlertCircle,
@@ -1483,7 +1484,8 @@ export default function OnboardingScreen() {
                     onPress={async () => {
                       setErrorMsg(null);
                       try {
-                        const res = await apiClient.startOAuth(ch.id);
+                        const appRedirectUri = Linking.createURL('/onboarding');
+                        const res = await apiClient.startOAuth(ch.id, appRedirectUri);
                         if (!res.configured || !res.authorization_url) {
                           setErrorMsg(
                             res.message ||
@@ -1493,8 +1495,25 @@ export default function OnboardingScreen() {
                           );
                           return;
                         }
-                        await WebBrowser.openBrowserAsync(res.authorization_url);
-                        setConnectedMap((m) => ({ ...m, [ch.id]: true }));
+                        const returnUrl = res.app_return_url || appRedirectUri;
+                        const authResult = await WebBrowser.openAuthSessionAsync(res.authorization_url, returnUrl);
+                        if (authResult.type === 'success' && authResult.url) {
+                          const parsed = Linking.parse(authResult.url);
+                          const oauthStatus =
+                            typeof parsed.queryParams?.oauth === 'string' ? parsed.queryParams.oauth : undefined;
+                          const oauthMsg =
+                            typeof parsed.queryParams?.message === 'string' ? parsed.queryParams.message : undefined;
+                          if (oauthStatus === 'error') {
+                            setErrorMsg(
+                              oauthMsg ||
+                                (pt
+                                  ? `Não foi possível concluir OAuth para ${ch.name}.`
+                                  : `Could not complete OAuth for ${ch.name}.`)
+                            );
+                            return;
+                          }
+                          setConnectedMap((m) => ({ ...m, [ch.id]: true }));
+                        }
                       } catch (err) {
                         setErrorMsg(
                           err instanceof Error

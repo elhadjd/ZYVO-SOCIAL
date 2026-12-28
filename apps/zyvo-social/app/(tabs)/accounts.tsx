@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import {
   AlertCircle,
@@ -55,7 +56,7 @@ function statusTone(status: ConnectionStatus) {
 
 export default function SocialAccountsScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string; platform?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; platform?: string; oauth?: string; message?: string }>();
   const queryClient = useQueryClient();
   const language = useAuthStore((s) => s.language);
   const { colors, isDark } = useTheme();
@@ -79,7 +80,15 @@ export default function SocialAccountsScreen() {
     if (params.platform && params.platform in PLATFORM_META) {
       setPlatformFilter(params.platform as SocialPlatform);
     }
-  }, [params.tab, params.platform]);
+    if (params.oauth === 'success') {
+      setFeedback(pt ? 'Conta social conectada com sucesso.' : 'Social account connected successfully.');
+      void queryClient.invalidateQueries({ queryKey: ['social-accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-accounts-relationships'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    } else if (params.oauth === 'error') {
+      setFeedback(params.message || (pt ? 'Não foi possível concluir a ligação.' : 'Could not complete social connection.'));
+    }
+  }, [params.tab, params.platform, params.oauth, params.message]);
 
   const accountsQuery = useQuery({
     queryKey: ['social-accounts'],
@@ -113,17 +122,35 @@ export default function SocialAccountsScreen() {
 
   const connectMutation = useMutation({
     mutationFn: async (platform: SocialPlatform) => {
-      const res = await apiClient.startOAuth(platform);
+      const appRedirectUri = Linking.createURL('/accounts');
+      const res = await apiClient.startOAuth(platform, appRedirectUri);
       if (!res.configured || !res.authorization_url) {
         throw new Error(res.message || t.accounts.notConfigured);
       }
-      await WebBrowser.openBrowserAsync(res.authorization_url);
-      return res;
+      const returnUrl = res.app_return_url || appRedirectUri;
+      const authResult = await WebBrowser.openAuthSessionAsync(res.authorization_url, returnUrl);
+      if (authResult.type === 'success' && authResult.url) {
+        const parsed = Linking.parse(authResult.url);
+        const oauthStatus = typeof parsed.queryParams?.oauth === 'string' ? parsed.queryParams.oauth : undefined;
+        const oauthMsg = typeof parsed.queryParams?.message === 'string' ? parsed.queryParams.message : undefined;
+        if (oauthStatus === 'error') {
+          throw new Error(oauthMsg || (pt ? 'Não foi possível concluir a ligação.' : 'Could not complete social connection.'));
+        }
+        return { res, oauthStatus, oauthMsg };
+      }
+      return { res, oauthStatus: undefined, oauthMsg: undefined };
     },
-    onSuccess: () => {
-      setFeedback(null);
+    onSuccess: (payload) => {
+      setFeedback(
+        payload.oauthStatus === 'success'
+          ? pt
+            ? 'Conta social conectada com sucesso.'
+            : 'Social account connected successfully.'
+          : null
+      );
       void queryClient.invalidateQueries({ queryKey: ['social-accounts'] });
       void queryClient.invalidateQueries({ queryKey: ['social-accounts-relationships'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
     },
     onError: (err) => {
       setFeedback(err instanceof ApiError ? err.message : (err as Error).message);
