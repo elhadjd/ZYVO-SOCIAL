@@ -42,6 +42,7 @@ import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { formatCreditsCompact } from '../src/utils/formatters';
 
 const STAGE_VISUAL = require('../assets/demo/coldbrew.jpg');
 
@@ -863,31 +864,42 @@ export default function VideoStudioScreen() {
                 Todas as invocações OpenAI passam obrigatoriamente pela Carteira do ZYVO Comercial. Operações FFmpeg não são cobradas como modelos IA.
               </Text>
               <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-                <View style={styles.rowBetween}>
-                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Transcrição Whisper</Text>
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>${(estimate?.breakdown.transcription ?? 0.1).toFixed(2)}</Text>
-                </View>
-                <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Análise Visual (6 frames)</Text>
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>${(estimate?.breakdown.vision_frames ?? 0.15).toFixed(2)}</Text>
-                </View>
-                <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Plano EDL & Marketing</Text>
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>${(estimate?.breakdown.understanding_plan ?? 0.1).toFixed(2)}</Text>
-                </View>
-                <View style={[styles.rowBetween, { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }]}>
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Total Estimado</Text>
-                  <Text style={[typography.h2, { color: colors.accent }]}>${(estimate?.estimated_cost ?? 0.35).toFixed(2)} {estimate?.currency ?? 'USD'}</Text>
-                </View>
                 {(() => {
+                  const cur = estimate?.currency ?? 'CREDITS';
                   const avail = estimate?.available_balance ?? 0;
                   const cost = estimate?.estimated_cost ?? 0.35;
                   const hasEnough = avail >= cost;
                   return (
-                    <Text style={[typography.micro, { color: hasEnough ? colors.success : colors.danger, marginTop: 6 }]}>
-                      Saldo disponível no Comercial: ${avail.toFixed(2)} {estimate?.currency ?? 'USD'}
-                      {!hasEnough ? ' · Saldo insuficiente' : ''}
-                    </Text>
+                    <>
+                      <View style={styles.rowBetween}>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>Transcrição Whisper</Text>
+                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                          {formatCreditsCompact(estimate?.breakdown.transcription ?? 0.1, cur, language)}
+                        </Text>
+                      </View>
+                      <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>Análise Visual (6 frames)</Text>
+                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                          {formatCreditsCompact(estimate?.breakdown.vision_frames ?? 0.15, cur, language)}
+                        </Text>
+                      </View>
+                      <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>Plano EDL & Marketing</Text>
+                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                          {formatCreditsCompact(estimate?.breakdown.understanding_plan ?? 0.1, cur, language)}
+                        </Text>
+                      </View>
+                      <View style={[styles.rowBetween, { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }]}>
+                        <Text style={[typography.h3, { color: colors.textPrimary }]}>Total Estimado</Text>
+                        <Text style={[typography.h2, { color: colors.accent }]}>
+                          {formatCreditsCompact(cost, cur, language)}
+                        </Text>
+                      </View>
+                      <Text style={[typography.micro, { color: hasEnough ? colors.success : colors.danger, marginTop: 6 }]}>
+                        Saldo disponível no Comercial: {formatCreditsCompact(avail, cur, language)}
+                        {!hasEnough ? ' · Saldo insuficiente' : ''}
+                      </Text>
+                    </>
                   );
                 })()}
               </View>
@@ -932,7 +944,7 @@ export default function VideoStudioScreen() {
               </Text>
               <View style={[styles.infoBox, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
                 <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                  Necessário: ${(estimate?.estimated_cost ?? 0.35).toFixed(2)} {estimate?.currency ?? 'USD'} · Disponível: ${(estimate?.available_balance ?? 0).toFixed(2)} {estimate?.currency ?? 'USD'}
+                  Necessário: {formatCreditsCompact(estimate?.estimated_cost ?? 0.35, estimate?.currency ?? 'CREDITS', language)} · Disponível: {formatCreditsCompact(estimate?.available_balance ?? 0, estimate?.currency ?? 'CREDITS', language)}
                 </Text>
                 <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 4 }]}>
                   Carrega créditos na carteira oficial do ZYVO Comercial para desbloquear a análise IA.
