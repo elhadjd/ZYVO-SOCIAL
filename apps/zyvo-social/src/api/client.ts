@@ -246,6 +246,23 @@ export class ZyvoSocialApiClient {
     return this.request<{ data: WalletEstimate }>(`/wallet/estimate?operation=${encodeURIComponent(operation)}`);
   }
 
+  createWalletTopupSession(
+    appRedirectUri?: string,
+    language?: SupportedLanguage
+  ): Promise<{
+    data: { token: string; topup_url: string; app_return_url: string; expires_at: string };
+  }> {
+    return this.request<{
+      data: { token: string; topup_url: string; app_return_url: string; expires_at: string };
+    }>('/wallet/topup-session', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(appRedirectUri ? { app_redirect_uri: appRedirectUri } : {}),
+        ...(language ? { language } : {}),
+      }),
+    });
+  }
+
   // Brand Profile
   getBrandProfile(): Promise<{ data: SocialBrandProfile }> {
     return this.request<{ data: SocialBrandProfile }>('/brand-profile');

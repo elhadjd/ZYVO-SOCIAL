@@ -62,6 +62,7 @@ import {
 } from '../src/components/OnboardingUI';
 import { Button, Card, Chip, Input, Screen, StatusBadge } from '../src/components/ui';
 import { apiClient, useAuthStore } from '../src/store/authStore';
+import { openTokenizedWalletTopup } from '../src/utils/walletTopup';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
 
@@ -1604,11 +1605,17 @@ export default function OnboardingScreen() {
               </Text>
               <View style={{ gap: 8 }}>
                 <Button
-                  label={pt ? 'Recarregar créditos no Comercial' : 'Top up credits in Commercial'}
+                  label={pt ? 'Carregar créditos IA' : 'Top up AI credits'}
                   variant="spark"
                   size="sm"
                   icon={<ExternalLink size={14} color="#FFFFFF" />}
-                  onPress={() => void WebBrowser.openBrowserAsync(insufficientBalance.topupUrl)}
+                  onPress={() => {
+                    void openTokenizedWalletTopup('/onboarding', language).then((res) => {
+                      if (res.status === 'success') {
+                        setInsufficientBalance(null);
+                      }
+                    });
+                  }}
                 />
                 <Button
                   label={pt ? 'Continuar para o Dashboard' : 'Continue to Dashboard'}

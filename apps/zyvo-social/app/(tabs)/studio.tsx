@@ -19,6 +19,7 @@ import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
+import { openTokenizedWalletTopup } from '../../src/utils/walletTopup';
 
 const ALL_PLATFORMS: SocialPlatform[] = [
   'instagram_professional',
@@ -214,10 +215,18 @@ export default function UnifiedAiStudioScreen() {
           <Text style={[typography.caption, { color: colors.danger }]}>{errorBanner.message}</Text>
           {errorBanner.topupUrl ? (
             <Button
-              label={appLang === 'pt' ? 'Carregar Carteira Comercial' : 'Top Up Commercial Wallet'}
+              label={appLang === 'pt' ? 'Carregar Créditos IA' : 'Top Up AI Credits'}
               variant="primary"
               size="sm"
-              onPress={() => void WebBrowser.openBrowserAsync(errorBanner.topupUrl as string)}
+              onPress={() => {
+                void openTokenizedWalletTopup('/(tabs)/studio', appLang).then((res) => {
+                  if (res.status === 'success') {
+                    setErrorBanner(null);
+                    void queryClient.invalidateQueries({ queryKey: ['social-wallet'] });
+                    void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+                  }
+                });
+              }}
             />
           ) : null}
         </Card>

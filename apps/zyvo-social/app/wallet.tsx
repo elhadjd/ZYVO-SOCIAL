@@ -1,23 +1,104 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, Wallet } from 'lucide-react-native';
 import { formatFriendlyDate } from '../src/components/OnboardingUI';
 import { Button, Card, PageHeader, Screen, SectionTitle, StateView, StatusBadge } from '../src/components/ui';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { openTokenizedWalletTopup } from '../src/utils/walletTopup';
+
+function formatAmount(amount: number, currency: string, language: string): string {
+  if (currency.toUpperCase() === 'CREDITS') {
+    const unit =
+      language === 'pt'
+        ? 'créditos'
+        : language === 'fr'
+          ? 'crédits'
+          : language === 'es'
+            ? 'créditos'
+            : 'credits';
+    return `${amount.toFixed(2)} ${unit}`;
+  }
+  return `${currency} ${amount.toFixed(2)}`;
+}
 
 export default function WalletScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ topup?: string; message?: string }>();
+  const queryClient = useQueryClient();
   const language = useAuthStore((s) => s.language);
   const { colors } = useTheme();
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'warning' | 'danger'; text: string } | null>(null);
 
   const walletQuery = useQuery({
     queryKey: ['social-wallet'],
     queryFn: () => apiClient.getWallet(),
+  });
+
+  useEffect(() => {
+    if (params.topup === 'success') {
+      setFeedback({
+        tone: 'success',
+        text:
+          language === 'pt'
+            ? 'Créditos IA carregados com sucesso na tua conta!'
+            : 'AI credits added to your account!',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['social-wallet'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    } else if (params.topup === 'pending') {
+      setFeedback({
+        tone: 'warning',
+        text:
+          language === 'pt'
+            ? 'Pedido de recarga registado. Os créditos serão adicionados assim que confirmado.'
+            : 'Top-up request submitted. Credits will appear once confirmed.',
+      });
+    } else if (params.topup === 'error') {
+      setFeedback({
+        tone: 'danger',
+        text: params.message || (language === 'pt' ? 'Não foi possível concluir a recarga.' : 'Could not complete top-up.'),
+      });
+    }
+  }, [params.topup, params.message]);
+
+  const topupMutation = useMutation({
+    mutationFn: () => openTokenizedWalletTopup('/wallet', language),
+    onSuccess: (res) => {
+      if (res.status === 'success') {
+        setFeedback({
+          tone: 'success',
+          text:
+            language === 'pt'
+              ? 'Créditos IA carregados com sucesso na tua conta!'
+              : 'AI credits added to your account!',
+        });
+      } else if (res.status === 'pending') {
+        setFeedback({
+          tone: 'warning',
+          text:
+            language === 'pt'
+              ? 'Pedido de recarga registado. Os créditos serão adicionados assim que confirmado.'
+              : 'Top-up request submitted. Credits will appear once confirmed.',
+        });
+      } else if (res.status === 'error') {
+        setFeedback({
+          tone: 'danger',
+          text: res.message || (language === 'pt' ? 'Não foi possível concluir a recarga.' : 'Could not complete top-up.'),
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['social-wallet'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    },
+    onError: (err) => {
+      setFeedback({
+        tone: 'danger',
+        text: err instanceof Error ? err.message : 'Unable to start credit top-up.',
+      });
+    },
   });
 
   if (walletQuery.isLoading) {
@@ -50,16 +131,31 @@ export default function WalletScreen() {
     <Screen>
       <PageHeader
         title={language === 'pt' ? 'Carteira & Créditos' : 'Wallet & Credits'}
-        subtitle={language === 'pt' ? 'Autoridade financeira: ZYVO Comercial' : 'Financial authority: ZYVO Commercial'}
+        subtitle={language === 'pt' ? 'Créditos IA sincronizados com a tua conta conectada' : 'AI credits synced with your connected account'}
         onBack={() => router.back()}
       />
+
+      {feedback ? (
+        <Card
+          style={{
+            backgroundColor:
+              feedback.tone === 'success'
+                ? colors.successBg
+                : feedback.tone === 'warning'
+                  ? colors.warningBg
+                  : colors.dangerBg,
+          }}
+        >
+          <Text style={[typography.body, { color: colors.textPrimary }]}>{feedback.text}</Text>
+        </Card>
+      ) : null}
 
       {/* Sleek Obsidian Credit Card */}
       <View style={[styles.hero, { backgroundColor: colors.navy }]}>
         <View style={styles.heroTop}>
           <View style={styles.rowGapSm}>
             <Wallet size={16} color="#E5E0FF" />
-            <Text style={styles.cardTag}>ZYVO COMERCIAL WALLET</Text>
+            <Text style={styles.cardTag}>ZYVO AI CREDITS</Text>
           </View>
           <StatusBadge label={wallet.status.toUpperCase()} tone="success" />
         </View>
@@ -69,7 +165,7 @@ export default function WalletScreen() {
             {language === 'pt' ? 'Saldo Disponível' : 'Available Balance'}
           </Text>
           <Text style={styles.balance}>
-            {wallet.currency} {wallet.available.toFixed(2)}
+            {formatAmount(wallet.available, wallet.currency, language)}
           </Text>
         </View>
 
@@ -79,7 +175,7 @@ export default function WalletScreen() {
               {language === 'pt' ? 'RESERVADO' : 'RESERVED'}
             </Text>
             <Text style={[typography.h3, { color: '#FAF9F6' }]}>
-              {wallet.currency} {wallet.reserved.toFixed(2)}
+              {formatAmount(wallet.reserved, wallet.currency, language)}
             </Text>
           </View>
           <View style={[styles.miniStat, { backgroundColor: colors.navyElevated }]}>
@@ -87,16 +183,17 @@ export default function WalletScreen() {
               {language === 'pt' ? 'CONSUMO SOCIAL' : 'SOCIAL SPENT'}
             </Text>
             <Text style={[typography.h3, { color: '#FAF9F6' }]}>
-              {wallet.currency} {wallet.total_social_spent.toFixed(2)}
+              {formatAmount(wallet.total_social_spent, wallet.currency, language)}
             </Text>
           </View>
         </View>
 
         <Button
-          label={language === 'pt' ? 'Recarregar no ZYVO Comercial' : 'Top Up in ZYVO Commercial'}
+          label={language === 'pt' ? 'Carregar Créditos IA' : 'Top Up AI Credits'}
           variant="spark"
+          loading={topupMutation.isPending}
           icon={<ExternalLink size={15} color="#FFFFFF" />}
-          onPress={() => void WebBrowser.openBrowserAsync(wallet.topup_url)}
+          onPress={() => topupMutation.mutate()}
         />
       </View>
 
@@ -113,7 +210,13 @@ export default function WalletScreen() {
           <View key={key} style={[styles.row, { borderTopColor: colors.border }]}>
             <Text style={[typography.body, { color: colors.textPrimary, flex: 1 }]}>{item.label}</Text>
             <StatusBadge
-              label={item.configured ? `${wallet.currency} ${item.cost.toFixed(2)}` : language === 'pt' ? 'Gratuito' : 'Free'}
+              label={
+                item.configured
+                  ? formatAmount(item.cost, wallet.currency, language)
+                  : language === 'pt'
+                    ? 'Gratuito'
+                    : 'Free'
+              }
               tone={item.configured ? 'accent' : 'neutral'}
             />
           </View>
