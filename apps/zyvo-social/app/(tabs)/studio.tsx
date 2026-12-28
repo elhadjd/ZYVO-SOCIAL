@@ -86,9 +86,9 @@ export default function UnifiedAiStudioScreen() {
   };
 
   const generateMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (overrideInstruction?: string) =>
       apiClient.generateContent({
-        instruction: instruction.trim(),
+        instruction: (overrideInstruction ?? instruction).trim(),
         product_id: selectedProductId,
         target_platforms: targetPlatforms,
         tone_of_voice: tone,
@@ -184,19 +184,33 @@ export default function UnifiedAiStudioScreen() {
     },
   ];
 
+  const handleInstantAiCreate = () => {
+    const defaultPrompt =
+      instruction.trim() ||
+      pickLang(appLang, {
+        pt: 'Criar uma publicação profissional e envolvente com base nos dados, produtos e serviços da minha empresa.',
+        en: 'Create an engaging professional post based on my company information, products, and services.',
+        fr: 'Créer une publication professionnelle basée sur mon entreprise, mes produits et mes services.',
+        es: 'Crear una publicación profesional y atractiva basada en mi empresa, productos y servicios.',
+      });
+    setInstruction(defaultPrompt);
+    generateMutation.mutate(defaultPrompt);
+  };
+
   return (
     <Screen>
       <PageHeader
-        title={
-          mode === 'create'
-            ? pickLang(appLang, { pt: 'Criar com IA', en: 'Create with AI', fr: 'Créer avec IA', es: 'Crear con IA' })
-            : pickLang(appLang, { pt: 'Assistente IA', en: 'AI Assistant', fr: 'Assistant IA', es: 'Asistente IA' })
-        }
+        title={pickLang(appLang, {
+          pt: 'Criar uma publicação',
+          en: 'Create a post',
+          fr: 'Créer une publication',
+          es: 'Crear una publicación',
+        })}
         subtitle={pickLang(appLang, {
-          pt: 'Escolhe uma ideia ou produto — a IA cria e adapta tudo.',
-          en: 'Pick an idea or product — AI creates and adapts everything.',
-          fr: "Choisissez une idée ou un produit — l'IA prépare tout.",
-          es: 'Elige una idea o producto — la IA crea y adapta todo.',
+          pt: 'Carregue uma foto ou vídeo, ou deixe a IA criar tudo por si.',
+          en: 'Upload a photo or video, or let AI create everything for you.',
+          fr: "Importez une photo ou vidéo, ou laissez l'IA tout créer.",
+          es: 'Sube una foto o video, o deja que la IA cree todo por ti.',
         })}
         right={
           estimate ? (
@@ -214,7 +228,93 @@ export default function UnifiedAiStudioScreen() {
         }
       />
 
-      {/* Segmented Mode Control */}
+      {/* Two Clear Zero-Friction Paths: Create with AI (No Prompt Required) OR Upload Photo/Video */}
+      {mode === 'create' ? (
+        <View style={{ gap: spacing.sm }}>
+          <Pressable
+            onPress={handleInstantAiCreate}
+            disabled={generateMutation.isPending || !textAvailable}
+            style={({ pressed }) => [
+              {
+                backgroundColor: colors.navy,
+                borderRadius: radius.xl,
+                padding: spacing.lg,
+                opacity: pressed || generateMutation.isPending ? 0.9 : 1,
+                ...shadows.floating,
+              },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Sparkles size={15} color="#FFFFFF" />
+              <Text style={[typography.caption, { color: 'rgba(255,255,255,0.8)', fontWeight: '700' }]}>
+                {pickLang(appLang, { pt: 'SEM ESCREVER NADA', en: 'NO TYPING NEEDED', fr: 'SANS RIEN ÉCRIRE', es: 'SIN ESCRIBIR NADA' })}
+              </Text>
+            </View>
+            <Text style={[typography.h2, { color: '#FFFFFF', marginTop: 6 }]}>
+              {generateMutation.isPending
+                ? pickLang(appLang, { pt: 'A IA está a preparar a publicação...', en: 'AI is preparing your post...', fr: "L'IA prépare votre post...", es: 'La IA está preparando tu post...' })
+                : pickLang(appLang, { pt: 'Criar com IA agora', en: 'Create with AI now', fr: "Créer avec l'IA maintenant", es: 'Crear con IA ahora' })}
+            </Text>
+            <Text style={[typography.caption, { color: 'rgba(255,255,255,0.75)', marginTop: 4 }]}>
+              {pickLang(appLang, {
+                pt: 'A IA usa os dados e produtos da sua empresa e prepara tudo para publicar ou agendar.',
+                en: 'AI uses your business and products and prepares everything ready to publish or schedule.',
+                fr: "L'IA utilise vos données d'entreprise et prépare tout automatiquement.",
+                es: 'La IA usa tus datos y productos y prepara todo listo para publicar o programar.',
+              })}
+            </Text>
+          </Pressable>
+
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Pressable
+              onPress={() => router.push('/(tabs)/library')}
+              style={[
+                {
+                  flex: 1,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: radius.lg,
+                  padding: spacing.md,
+                  gap: 6,
+                },
+              ]}
+            >
+              <ImageIcon size={20} color={colors.accent} />
+              <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                {pickLang(appLang, { pt: 'Carregar foto', en: 'Upload photo', fr: 'Importer photo', es: 'Subir foto' })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {pickLang(appLang, { pt: 'Galeria ou câmara', en: 'Gallery or camera', fr: 'Galerie ou caméra', es: 'Galería o cámara' })}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/video-studio')}
+              style={[
+                {
+                  flex: 1,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: radius.lg,
+                  padding: spacing.md,
+                  gap: 6,
+                },
+              ]}
+            >
+              <Video size={20} color={colors.accent} />
+              <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                {pickLang(appLang, { pt: 'Carregar vídeo', en: 'Upload video', fr: 'Importer vidéo', es: 'Subir video' })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {pickLang(appLang, { pt: 'Edição automática IA', en: 'Auto AI editing', fr: 'Montage auto IA', es: 'Edición auto IA' })}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {/* Secondary Mode Switcher (Create vs Chat Assistant) */}
       <View style={[styles.segmented, { backgroundColor: colors.surfaceSubtle }]}>
         <Pressable
           onPress={() => setMode('create')}
@@ -222,7 +322,7 @@ export default function UnifiedAiStudioScreen() {
         >
           <Wand2 size={15} color={mode === 'create' ? colors.accent : colors.textSecondary} />
           <Text style={[typography.caption, { color: mode === 'create' ? colors.textPrimary : colors.textSecondary, fontWeight: '600' }]}>
-            {pickLang(appLang, { pt: 'Criar Publicação', en: 'Create Post', fr: 'Créer un Post', es: 'Crear Publicación' })}
+            {pickLang(appLang, { pt: 'Personalizar (Opcional)', en: 'Customize (Optional)', fr: 'Personnaliser', es: 'Personalizar' })}
           </Text>
         </Pressable>
         <Pressable

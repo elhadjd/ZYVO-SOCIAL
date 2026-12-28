@@ -406,6 +406,7 @@ export interface AutopilotSetting {
   id?: number;
   company_id?: number;
   enabled: boolean;
+  paused?: boolean;
   posts_per_week: number;
   target_platforms: SocialPlatform[];
   priority_product_ids: number[];

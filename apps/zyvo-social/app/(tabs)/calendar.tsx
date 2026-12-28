@@ -1,8 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Calendar, Clock, Plus, Sparkles } from 'lucide-react-native';
+import {
+  CheckCircle2,
+  Clock,
+  Edit3,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  XCircle,
+} from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
 import { formatFriendlyDate } from '../../src/components/OnboardingUI';
 import { Button, Card, Chip, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
@@ -12,7 +20,7 @@ import { radius, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { formatPublicationStatus, pickLang } from '../../src/utils/formatters';
 
-type CalendarFilter = 'all' | 'scheduled' | 'published';
+type PublicationFilter = 'approval' | 'scheduled' | 'published' | 'failed';
 
 export default function PublishingCalendarScreen() {
   const router = useRouter();
@@ -20,11 +28,20 @@ export default function PublishingCalendarScreen() {
   const language = useAuthStore((s) => s.language);
   const { colors } = useTheme();
   const t = getDictionary(language);
-  const [filter, setFilter] = useState<CalendarFilter>('all');
+  const [filter, setFilter] = useState<PublicationFilter>('approval');
+  const [hasChosenTab, setHasChosenTab] = useState(false);
 
   const calendarQuery = useQuery({
     queryKey: ['social-publications', 'calendar'],
     queryFn: () => apiClient.listPublications({ view: 'calendar' }),
+  });
+
+  const approveMutation = useMutation({
+    mutationFn: (id: number) => apiClient.approvePublication(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    },
   });
 
   const cancelMutation = useMutation({
@@ -35,26 +52,61 @@ export default function PublishingCalendarScreen() {
     },
   });
 
+  const retryMutation = useMutation({
+    mutationFn: (id: number) => apiClient.retryPublication(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    },
+  });
+
   const allItems = calendarQuery.data?.data ?? [];
+
+  const counts = useMemo(() => {
+    const approval = allItems.filter((p) => p.status === 'draft').length;
+    const scheduled = allItems.filter((p) => p.status === 'scheduled' || p.status === 'queued' || p.status === 'publishing').length;
+    const published = allItems.filter((p) => p.status === 'published').length;
+    const failed = allItems.filter((p) => p.status === 'failed').length;
+    return { approval, scheduled, published, failed };
+  }, [allItems]);
+
+  // Smart default tab: if nothing awaits approval, show Scheduled automatically
+  useEffect(() => {
+    if (hasChosenTab || calendarQuery.isLoading) return;
+    if (counts.approval > 0) setFilter('approval');
+    else if (counts.scheduled > 0) setFilter('scheduled');
+    else if (counts.published > 0) setFilter('published');
+    else if (counts.failed > 0) setFilter('failed');
+  }, [counts, hasChosenTab, calendarQuery.isLoading]);
+
   const items = useMemo(() => {
+    if (filter === 'approval') return allItems.filter((p) => p.status === 'draft');
     if (filter === 'scheduled') {
-      return allItems.filter((p) => p.status === 'scheduled' || p.status === 'queued');
+      return allItems.filter((p) => p.status === 'scheduled' || p.status === 'queued' || p.status === 'publishing');
     }
-    if (filter === 'published') {
-      return allItems.filter((p) => p.status === 'published');
-    }
-    return allItems;
+    if (filter === 'published') return allItems.filter((p) => p.status === 'published');
+    return allItems.filter((p) => p.status === 'failed');
   }, [allItems, filter]);
+
+  const selectFilter = (next: PublicationFilter) => {
+    setHasChosenTab(true);
+    setFilter(next);
+  };
 
   return (
     <Screen>
       <PageHeader
-        title={pickLang(language, { pt: 'Agenda Editorial', en: 'Editorial Schedule', fr: 'Calendrier Éditorial', es: 'Agenda Editorial' })}
+        title={pickLang(language, {
+          pt: 'Publicações',
+          en: 'Publications',
+          fr: 'Publications',
+          es: 'Publicaciones',
+        })}
         subtitle={pickLang(language, {
-          pt: 'Publicações agendadas e publicadas',
-          en: 'Scheduled and published posts',
-          fr: 'Publications planifiées et publiées',
-          es: 'Publicaciones programadas y publicadas',
+          pt: 'Aprove, acompanhe e gira tudo num só lugar',
+          en: 'Approve, track and manage everything in one place',
+          fr: 'Approuvez et suivez tout au même endroit',
+          es: 'Aprueba y gestiona todo en un solo lugar',
         })}
         right={
           <Button
@@ -67,22 +119,47 @@ export default function PublishingCalendarScreen() {
         }
       />
 
-      {/* Quick status filter */}
+      {/* 4 Clear Business-Friendly Filters */}
       <View style={styles.filterRow}>
         <Chip
-          label={pickLang(language, { pt: `Todos (${allItems.length})`, en: `All (${allItems.length})`, fr: `Tous (${allItems.length})`, es: `Todos (${allItems.length})` })}
-          selected={filter === 'all'}
-          onPress={() => setFilter('all')}
+          label={pickLang(language, {
+            pt: `Para aprovar (${counts.approval})`,
+            en: `To approve (${counts.approval})`,
+            fr: `À approuver (${counts.approval})`,
+            es: `Por aprobar (${counts.approval})`,
+          })}
+          selected={filter === 'approval'}
+          onPress={() => selectFilter('approval')}
         />
         <Chip
-          label={pickLang(language, { pt: 'Agendados', en: 'Scheduled', fr: 'Planifiés', es: 'Programados' })}
+          label={pickLang(language, {
+            pt: `Agendadas (${counts.scheduled})`,
+            en: `Scheduled (${counts.scheduled})`,
+            fr: `Planifiées (${counts.scheduled})`,
+            es: `Programadas (${counts.scheduled})`,
+          })}
           selected={filter === 'scheduled'}
-          onPress={() => setFilter('scheduled')}
+          onPress={() => selectFilter('scheduled')}
         />
         <Chip
-          label={pickLang(language, { pt: 'Publicados', en: 'Published', fr: 'Publiés', es: 'Publicados' })}
+          label={pickLang(language, {
+            pt: `Publicadas (${counts.published})`,
+            en: `Published (${counts.published})`,
+            fr: `Publiées (${counts.published})`,
+            es: `Publicadas (${counts.published})`,
+          })}
           selected={filter === 'published'}
-          onPress={() => setFilter('published')}
+          onPress={() => selectFilter('published')}
+        />
+        <Chip
+          label={pickLang(language, {
+            pt: `Falhadas (${counts.failed})`,
+            en: `Failed (${counts.failed})`,
+            fr: `Échouées (${counts.failed})`,
+            es: `Fallidas (${counts.failed})`,
+          })}
+          selected={filter === 'failed'}
+          onPress={() => selectFilter('failed')}
         />
       </View>
 
@@ -99,21 +176,44 @@ export default function PublishingCalendarScreen() {
       ) : items.length === 0 ? (
         <StateView
           kind="empty"
-          title={pickLang(language, { pt: 'Agenda livre', en: 'Your schedule is clear', fr: 'Calendrier libre', es: 'Agenda libre' })}
+          title={
+            filter === 'approval'
+              ? pickLang(language, {
+                  pt: 'Nenhuma publicação à espera de aprovação',
+                  en: 'No posts awaiting approval',
+                  fr: 'Aucune publication en attente',
+                  es: 'No hay publicaciones por aprobar',
+                })
+              : pickLang(language, {
+                  pt: 'Sem publicações nesta categoria',
+                  en: 'No publications here yet',
+                  fr: 'Aucune publication ici',
+                  es: 'Sin publicaciones aquí',
+                })
+          }
           message={pickLang(language, {
-            pt: 'Cria uma publicação em segundos com a IA e escolhe o melhor horário com 1 toque.',
-            en: 'Create a post with AI in seconds and pick the best publishing time in 1 tap.',
-            fr: "Créez une publication avec l'IA en quelques secondes et planifiez-la en 1 clic.",
-            es: 'Crea una publicación con IA en segundos y prográmala con 1 toque.',
+            pt: 'Ative a automatização para a IA preparar uma semana inteira de conteúdos, ou crie uma publicação agora.',
+            en: 'Activate automation so AI prepares a full week of content, or create a post now.',
+            fr: "Activez l'automatisation pour préparer une semaine complète, ou créez un post maintenant.",
+            es: 'Activa la automatización para preparar toda una semana, o crea una publicación ahora.',
           })}
-          actionLabel={pickLang(language, { pt: 'Criar publicação com IA', en: 'Create post with AI', fr: 'Créer avec IA', es: 'Crear con IA' })}
-          onAction={() => router.push('/(tabs)/studio')}
+          actionLabel={pickLang(language, {
+            pt: 'Automatizar redes sociais',
+            en: 'Automate social media',
+            fr: 'Automatiser mes réseaux',
+            es: 'Automatizar redes sociales',
+          })}
+          onAction={() => router.push('/autopilot')}
         />
       ) : (
         <View style={{ gap: spacing.md, paddingBottom: 92 }}>
           {items.map((pub) => {
             const meta = PLATFORM_META[pub.platform];
             const dateStr = pub.scheduled_at ?? pub.published_at ?? pub.created_at;
+            const isDraft = pub.status === 'draft';
+            const isScheduled = pub.status === 'scheduled' || pub.status === 'queued';
+            const isFailed = pub.status === 'failed';
+
             return (
               <Card key={pub.id}>
                 <Pressable
@@ -135,36 +235,105 @@ export default function PublishingCalendarScreen() {
                     <View style={styles.rowBetween}>
                       <StatusBadge label={meta.shortLabel} tone="accent" />
                       <StatusBadge
-                        label={formatPublicationStatus(pub.status, language)}
-                        tone={pub.status === 'published' ? 'success' : pub.status === 'failed' ? 'danger' : 'info'}
+                        label={
+                          isDraft
+                            ? pickLang(language, {
+                                pt: 'Para aprovar',
+                                en: 'Awaiting approval',
+                                fr: 'À approuver',
+                                es: 'Por aprobar',
+                              })
+                            : formatPublicationStatus(pub.status, language)
+                        }
+                        tone={
+                          pub.status === 'published'
+                            ? 'success'
+                            : isFailed
+                              ? 'danger'
+                              : isDraft
+                                ? 'warning'
+                                : 'info'
+                        }
                       />
                     </View>
                     <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
                       {pub.content?.title ?? `Post #${pub.social_content_id}`}
                     </Text>
+                    {pub.content?.body ? (
+                      <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={2}>
+                        {pub.content.body}
+                      </Text>
+                    ) : null}
                     <View style={styles.timeRow}>
                       <Clock size={12} color={colors.textMuted} />
                       <Text style={[typography.caption, { color: colors.textSecondary }]}>
                         {formatFriendlyDate(dateStr, language)}
                       </Text>
                     </View>
+                    {isFailed && pub.last_error ? (
+                      <Text style={[typography.caption, { color: colors.danger }]} numberOfLines={2}>
+                        {pub.last_error}
+                      </Text>
+                    ) : null}
                   </View>
                 </Pressable>
-                {pub.status === 'scheduled' || pub.status === 'queued' ? (
+
+                {/* 1-Tap Context Actions */}
+                <View style={styles.actionsRow}>
+                  {isDraft ? (
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        label={pickLang(language, { pt: 'Aprovar', en: 'Approve', fr: 'Approuver', es: 'Aprobar' })}
+                        size="sm"
+                        icon={<CheckCircle2 size={15} color="#FFFFFF" />}
+                        loading={approveMutation.isPending}
+                        onPress={() => approveMutation.mutate(pub.id)}
+                      />
+                    </View>
+                  ) : null}
+
+                  {isFailed ? (
+                    <View style={{ flex: 1 }}>
+                      <Button
+                        label={pickLang(language, { pt: 'Tentar novamente', en: 'Retry', fr: 'Réessayer', es: 'Reintentar' })}
+                        size="sm"
+                        icon={<RefreshCw size={14} color="#FFFFFF" />}
+                        loading={retryMutation.isPending}
+                        onPress={() => retryMutation.mutate(pub.id)}
+                      />
+                    </View>
+                  ) : null}
+
                   <Button
-                    label={t.calendar.cancel}
+                    label={pickLang(language, { pt: 'Editar', en: 'Edit', fr: 'Modifier', es: 'Editar' })}
                     variant="secondary"
                     size="sm"
-                    loading={cancelMutation.isPending}
-                    onPress={() => cancelMutation.mutate(pub.id)}
+                    icon={<Edit3 size={14} color={colors.textPrimary} />}
+                    onPress={() => router.push({ pathname: '/editor', params: { id: String(pub.social_content_id) } })}
                   />
-                ) : null}
+
+                  {isDraft || isScheduled ? (
+                    <Button
+                      label={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+                      variant="secondary"
+                      size="sm"
+                      icon={<XCircle size={14} color={colors.textSecondary} />}
+                      loading={cancelMutation.isPending}
+                      onPress={() => cancelMutation.mutate(pub.id)}
+                    />
+                  ) : null}
+                </View>
               </Card>
             );
           })}
 
           <Button
-            label={pickLang(language, { pt: 'Agendar nova publicação', en: 'Schedule new post', fr: 'Planifier un post', es: 'Programar publicación' })}
+            label={pickLang(language, {
+              pt: 'Criar nova publicação',
+              en: 'Create new post',
+              fr: 'Créer une publication',
+              es: 'Crear nueva publicación',
+            })}
             variant="spark"
             icon={<Plus size={16} color="#FFFFFF" />}
             onPress={() => router.push('/(tabs)/studio')}
@@ -176,17 +345,17 @@ export default function PublishingCalendarScreen() {
 }
 
 const styles = StyleSheet.create({
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  timelineRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  timelineRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   platformTile: {
-    width: 56,
-    height: 56,
+    width: 52,
+    height: 52,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
   },
-  platformTileMark: { color: '#FFFFFF', fontSize: 19, fontWeight: '800', letterSpacing: -0.3 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  platformTileMark: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
 });

@@ -427,6 +427,48 @@ export class ZyvoSocialApiClient {
     });
   }
 
+  activateAutopilot(payload: {
+    target_platforms: SocialPlatform[];
+    target_account_ids?: number[];
+    frequency_preset: '1_per_day' | '2_per_day' | '3_per_week' | '5_per_week' | 'custom';
+    posts_per_week?: number;
+    content_source: 'company_and_products' | 'include_my_media' | 'ai_decides';
+    publish_mode: 'approval' | 'automatic';
+    confirm_autonomous_consent?: boolean;
+    language?: SupportedLanguage;
+    timezone?: string;
+    idempotency_key?: string;
+  }): Promise<{
+    data: {
+      setting: AutopilotSetting;
+      plan_summary: {
+        batch_id: string;
+        status: string;
+        publish_mode: 'approval' | 'automatic';
+        frequency_preset: string;
+        posts_per_week: number;
+        content_source: string;
+        active_platforms: SocialPlatform[];
+        target_accounts_count: number;
+        created_contents_count: number;
+        created_publications_count: number;
+        awaiting_approval_count: number;
+        scheduled_count: number;
+        next_publication_at: string | null;
+        generated_images_count: number;
+        reused_media_count: number;
+      };
+      contents: SocialContent[];
+      publications: SocialPublication[];
+    };
+    billing?: BillingResult;
+  }> {
+    return this.request('/autopilot/activate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   // Content Library
   listContents(params: { status?: ContentStatus; platform?: ContentPlatform; search?: string } = {}): Promise<
     PaginatedResponse<SocialContent>
@@ -712,6 +754,12 @@ export class ZyvoSocialApiClient {
 
   retryPublication(publicationId: number): Promise<{ data: SocialPublication }> {
     return this.request<{ data: SocialPublication }>(`/publications/${publicationId}/retry`, {
+      method: 'POST',
+    });
+  }
+
+  approvePublication(publicationId: number): Promise<{ data: SocialPublication }> {
+    return this.request<{ data: SocialPublication }>(`/publications/${publicationId}/approve`, {
       method: 'POST',
     });
   }
