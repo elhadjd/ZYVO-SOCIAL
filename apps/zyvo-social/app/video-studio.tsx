@@ -12,12 +12,15 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
+import * as WebBrowser from 'expo-web-browser';
 import {
   AlertCircle,
   ArrowLeft,
   Captions,
   CheckCircle2,
   Clock,
+  Download,
+  ExternalLink,
   Film,
   Layers,
   Music2,
@@ -44,7 +47,20 @@ import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
 import { formatCreditsCompact } from '../src/utils/formatters';
 
-const STAGE_VISUAL = require('../assets/demo/coldbrew.jpg');
+function safeStringArray(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => (typeof item === 'string' ? item.trim() : String(item ?? '').trim())).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+function safeNum(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
 
 type VideoTab =
   | 'upload'
@@ -522,23 +538,44 @@ export default function VideoStudioScreen() {
                 <StatusBadge label="OpenAI AI" tone="success" />
               </View>
               <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>
-                {activeJob?.analysis_result?.summary ??
-                  'Demonstração artesanal de extração de espresso e apresentação de Cold Brew 500ml com iluminação natural de estúdio.'}
+                {activeJob?.analysis_result?.summary ||
+                  (language === 'pt'
+                    ? 'Análise IA concluída. O plano de cortes está pronto para renderização.'
+                    : 'AI analysis completed. Your edit plan is ready to render.')}
               </Text>
               <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
                 <Text style={[typography.micro, { color: colors.textMuted }]}>TRANSCRIÇÃO VERIFICADA (WHISPER)</Text>
                 <Text style={[typography.caption, { color: colors.textPrimary, marginTop: 4 }]}>
-                  &ldquo;{activeJob?.analysis_result?.transcript ??
-                    'Bem-vindos à ZYVO Roasters. Hoje preparamos o nosso espresso de origem única e o Cold Brew infundido por 18 horas.'}&rdquo;
+                  {activeJob?.analysis_result?.transcript?.trim()
+                    ? `“${activeJob.analysis_result.transcript}”`
+                    : language === 'pt'
+                      ? 'Sem fala detetada neste vídeo.'
+                      : 'No spoken dialogue detected in this video.'}
                 </Text>
               </View>
-              <View style={[styles.chipRow, { marginTop: spacing.md }]}>
-                {(activeJob?.analysis_result?.marketing?.hashtags ?? ['#CafeArtesanal', '#ColdBrew', '#Reels', '#ZYVORoasters']).map((tag) => (
-                  <StatusBadge key={tag} label={tag} tone="accent" />
-                ))}
-              </View>
-              <View style={{ marginTop: spacing.md }}>
-                <Button label="Ver Linha Temporal e Cortes" onPress={() => setTab('timeline')} />
+              {safeStringArray(activeJob?.analysis_result?.marketing?.hashtags).length > 0 ? (
+                <View style={[styles.chipRow, { marginTop: spacing.md }]}>
+                  {safeStringArray(activeJob?.analysis_result?.marketing?.hashtags).map((tag, idx) => (
+                    <StatusBadge key={`${tag}-${idx}`} label={tag} tone="accent" />
+                  ))}
+                </View>
+              ) : null}
+              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                <Button
+                  label={
+                    renderMutation.isPending
+                      ? 'A editar e renderizar vídeo (FFmpeg)...'
+                      : 'Aprovar e Renderizar Vídeo (FFmpeg)'
+                  }
+                  icon={<Film size={16} color="#FFFFFF" />}
+                  loading={renderMutation.isPending}
+                  onPress={() => renderMutation.mutate()}
+                />
+                <Button
+                  variant="secondary"
+                  label="Ver Linha Temporal e Cortes"
+                  onPress={() => setTab('timeline')}
+                />
               </View>
             </Card>
           </View>
@@ -556,33 +593,37 @@ export default function VideoStudioScreen() {
                 Timestamps preservados ao longo de toda a análise visual e de áudio.
               </Text>
               <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
-                {(activeJob?.analysis_result?.scenes ?? [
-                  { start: 0, end: 4, label: 'Pausa inicial da câmara', description: 'Ajuste de foco — recomendado remover', keep: false },
-                  { start: 4, end: 14, label: 'Gancho: Extração Espresso', description: 'Close-up forte com vapor e creme', keep: true },
-                  { start: 14, end: 26, label: 'Demonstração Cold Brew', description: 'Apresentação do produto e fala principal', keep: true },
-                  { start: 26, end: 32, label: 'Silêncio / Transição longa', description: 'Sem ação relevante — remover', keep: false },
-                  { start: 32, end: 41, label: 'Chamada para Ação Final', description: 'Convite para visitar a loja hoje', keep: true },
-                ]).map((scene, idx) => (
-                  <View
-                    key={idx}
-                    style={[
-                      styles.selectRow,
-                      {
-                        borderColor: scene.keep === false ? colors.border : colors.accent,
-                        backgroundColor: scene.keep === false ? colors.surfaceSubtle : colors.accentSoft,
-                      },
-                    ]}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={[typography.h3, { color: colors.textPrimary }]}>{scene.label}</Text>
-                      <Text style={[typography.caption, { color: colors.textSecondary }]}>{scene.description}</Text>
-                      <Text style={[typography.micro, { color: colors.accent, marginTop: 3 }]}>
-                        {scene.start.toFixed(1)}s → {scene.end.toFixed(1)}s
-                      </Text>
+                {(Array.isArray(activeJob?.analysis_result?.scenes) ? activeJob.analysis_result.scenes : []).length === 0 ? (
+                  <Text style={[typography.caption, { color: colors.textMuted }]}>
+                    {language === 'pt'
+                      ? 'Carrega e analisa um vídeo primeiro para ver a linha temporal real das cenas.'
+                      : 'Upload and analyze a video first to see the real scene timeline.'}
+                  </Text>
+                ) : (
+                  (activeJob?.analysis_result?.scenes ?? []).map((scene, idx) => (
+                    <View
+                      key={idx}
+                      style={[
+                        styles.selectRow,
+                        {
+                          borderColor: scene?.keep === false ? colors.border : colors.accent,
+                          backgroundColor: scene?.keep === false ? colors.surfaceSubtle : colors.accentSoft,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[typography.h3, { color: colors.textPrimary }]}>{scene?.label ?? `Cena ${idx + 1}`}</Text>
+                        {scene?.description ? (
+                          <Text style={[typography.caption, { color: colors.textSecondary }]}>{scene.description}</Text>
+                        ) : null}
+                        <Text style={[typography.micro, { color: colors.accent, marginTop: 3 }]}>
+                          {safeNum(scene?.start).toFixed(1)}s → {safeNum(scene?.end).toFixed(1)}s
+                        </Text>
+                      </View>
+                      <StatusBadge label={scene?.keep === false ? 'Remover' : 'Manter'} tone={scene?.keep === false ? 'neutral' : 'success'} />
                     </View>
-                    <StatusBadge label={scene.keep === false ? 'Remover' : 'Manter'} tone={scene.keep === false ? 'neutral' : 'success'} />
-                  </View>
-                ))}
+                  ))
+                )}
               </View>
             </Card>
           </View>
@@ -597,33 +638,46 @@ export default function VideoStudioScreen() {
                   <Scissors size={18} color={colors.accent} />
                   <Text style={[typography.h3, { color: colors.textPrimary }]}>Cortes Recomendados (EDL)</Text>
                 </View>
-                <StatusBadge label="42s → 31s" tone="accent" />
+                {activeJob?.edit_plan ? (
+                  <StatusBadge
+                    label={`${safeNum(activeJob.edit_plan.original_duration_seconds).toFixed(0)}s → ${safeNum(activeJob.edit_plan.recommended_duration_seconds).toFixed(0)}s`}
+                    tone="accent"
+                  />
+                ) : null}
               </View>
               <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
                 Plano declarativo validado no servidor. A IA nunca executa comandos shell arbitrários.
               </Text>
               <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
-                {(activeJob?.edit_plan?.segments ?? [
-                  { order: 1, start: 4.0, end: 14.0, label: 'Gancho: Extração Espresso', speed: 1.0, transition: 'fade' },
-                  { order: 2, start: 14.0, end: 26.0, label: 'Demonstração Cold Brew', speed: 1.0, transition: 'crossfade' },
-                  { order: 3, start: 32.0, end: 41.0, label: 'Chamada para Ação Final', speed: 1.0, transition: 'fade' },
-                ]).map((seg) => (
-                  <View key={seg.order} style={[styles.selectRow, { borderColor: colors.border }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                        Clip {seg.order} · {seg.label}
-                      </Text>
-                      <Text style={[typography.caption, { color: colors.textMuted }]}>
-                        {seg.start.toFixed(1)}s – {seg.end.toFixed(1)}s · Transição: {seg.transition} · {seg.speed}x
-                      </Text>
+                {(Array.isArray(activeJob?.edit_plan?.segments) ? activeJob.edit_plan.segments : []).length === 0 ? (
+                  <Text style={[typography.caption, { color: colors.textMuted }]}>
+                    {language === 'pt'
+                      ? 'Nenhum corte calculado ainda. Executa a análise IA primeiro.'
+                      : 'No cuts computed yet. Run AI analysis first.'}
+                  </Text>
+                ) : (
+                  (activeJob?.edit_plan?.segments ?? []).map((seg, idx) => (
+                    <View key={seg?.order ?? idx} style={[styles.selectRow, { borderColor: colors.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                          Clip {seg?.order ?? idx + 1} · {seg?.label ?? 'Segmento'}
+                        </Text>
+                        <Text style={[typography.caption, { color: colors.textMuted }]}>
+                          {safeNum(seg?.start).toFixed(1)}s – {safeNum(seg?.end).toFixed(1)}s · Transição: {seg?.transition ?? 'cut'} · {safeNum(seg?.speed, 1)}x
+                        </Text>
+                      </View>
+                      <StatusBadge label={`${Math.max(1, safeNum(seg?.end) - safeNum(seg?.start)).toFixed(0)}s`} tone="success" />
                     </View>
-                    <StatusBadge label={`${(seg.end - seg.start).toFixed(0)}s`} tone="success" />
-                  </View>
-                ))}
+                  ))
+                )}
               </View>
               <View style={{ marginTop: spacing.md }}>
                 <Button
-                  label="Aprovar Plano e Renderizar (FFmpeg)"
+                  label={
+                    renderMutation.isPending
+                      ? 'A renderizar vídeo (FFmpeg)...'
+                      : 'Aprovar Plano e Renderizar (FFmpeg)'
+                  }
                   loading={renderMutation.isPending}
                   onPress={() => renderMutation.mutate()}
                 />
@@ -790,34 +844,82 @@ export default function VideoStudioScreen() {
           </View>
         )}
 
-        {/* 10. FINAL VIDEO PREVIEW */}
+        {/* 10. FINAL VIDEO PREVIEW & DOWNLOAD */}
         {tab === 'preview' && (
           <View style={styles.stack}>
-            <View style={styles.stageCard}>
-              <Image source={STAGE_VISUAL} style={styles.stageImage} resizeMode="cover" />
-              <View style={styles.stageScrim} />
-              <View style={styles.stageTop}>
-                <StatusBadge label="9:16 · 1080×1920" tone="accent" />
-                <StatusBadge label="Qualidade Aprovada ✓" tone="success" />
-              </View>
-              <View style={styles.playCircle}>
-                <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
-              </View>
-              <View style={styles.captionOverlay}>
-                <Text style={styles.captionText}>
-                  “Cold Brew infundido por 18 horas — prove hoje na ZYVO Roasters”
+            {Array.isArray(activeJob?.outputs) && activeJob.outputs.length > 0 ? (
+              <>
+                {(() => {
+                  const primaryOut = activeJob.outputs[0];
+                  const sizeMb = (safeNum(primaryOut.size_bytes) / (1024 * 1024)).toFixed(2);
+                  return (
+                    <Card>
+                      <View style={styles.rowBetween}>
+                        <View style={styles.rowGap}>
+                          <ShieldCheck size={18} color={primaryOut.quality_passed ? colors.success : colors.danger} />
+                          <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                            {primaryOut.quality_passed ? 'Vídeo Editado Pronto' : 'Falha na Validação FFprobe'}
+                          </Text>
+                        </View>
+                        <StatusBadge
+                          label={`${primaryOut.format_label} · ${primaryOut.width}×${primaryOut.height}`}
+                          tone="accent"
+                        />
+                      </View>
+                      <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 6 }]}>
+                        {primaryOut.filename} · {safeNum(primaryOut.duration_seconds).toFixed(1)}s · {safeNum(primaryOut.fps).toFixed(0)} fps · {sizeMb} MB · Áudio {primaryOut.has_audio ? 'OK' : 'Sem áudio'}
+                      </Text>
+                      <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
+                        {primaryOut.preview_url ? (
+                          <Button
+                            label="Reproduzir Vídeo Editado"
+                            icon={<Play size={16} color="#FFFFFF" />}
+                            onPress={() => void WebBrowser.openBrowserAsync(primaryOut.preview_url!)}
+                          />
+                        ) : null}
+                        {primaryOut.download_url ? (
+                          <Button
+                            variant="secondary"
+                            label="Descarregar MP4"
+                            icon={<Download size={16} color={colors.textPrimary} />}
+                            onPress={() => void WebBrowser.openBrowserAsync(primaryOut.download_url!)}
+                          />
+                        ) : null}
+                        <Button
+                          variant="secondary"
+                          label="Ver na Biblioteca de Media"
+                          icon={<ExternalLink size={15} color={colors.textPrimary} />}
+                          onPress={() => router.push('/(tabs)/library')}
+                        />
+                      </View>
+                    </Card>
+                  );
+                })()}
+              </>
+            ) : (
+              <Card>
+                <View style={styles.rowGap}>
+                  <Film size={18} color={colors.accent} />
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Ainda não existe vídeo renderizado</Text>
+                </View>
+                <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 6 }]}>
+                  {activeJob?.uuid
+                    ? 'O vídeo foi carregado. Clica abaixo para executar a edição e renderização real em FFmpeg.'
+                    : 'Seleciona e carrega um vídeo no passo 1 para iniciar a edição.'}
                 </Text>
-              </View>
-            </View>
-            <Card>
-              <View style={styles.rowGap}>
-                <ShieldCheck size={17} color={colors.success} />
-                <Text style={[typography.h3, { color: colors.textPrimary }]}>Validação de Qualidade FFprobe: PASS</Text>
-              </View>
-              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                Duração: 31.0s · 30 fps · Áudio AAC verificado · Legendas SRT sincronizadas · Vídeo original preservado.
-              </Text>
-            </Card>
+                <View style={{ marginTop: spacing.md }}>
+                  {activeJob?.uuid ? (
+                    <Button
+                      label={renderMutation.isPending ? 'A renderizar vídeo (FFmpeg)...' : 'Renderizar Vídeo Agora (FFmpeg)'}
+                      loading={renderMutation.isPending}
+                      onPress={() => renderMutation.mutate()}
+                    />
+                  ) : (
+                    <Button label="Ir para o Passo 1 (Enviar Vídeo)" onPress={() => setTab('upload')} />
+                  )}
+                </View>
+              </Card>
+            )}
           </View>
         )}
 
@@ -827,27 +929,74 @@ export default function VideoStudioScreen() {
             <Card>
               <Text style={[typography.h3, { color: colors.textPrimary }]}>Versões Prontas por Plataforma</Text>
               <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
-                Disponíveis imediatamente na Biblioteca de Media privada da empresa.
+                Cada vídeo renderizado é guardado na Biblioteca de Media privada e pode ser reproduzido ou descarregado abaixo.
               </Text>
-              <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
-                {(activeJob?.outputs ?? [
-                  { id: 1, format_label: '9:16', platform: 'instagram_professional', filename: 'zyvo_reels_9x16.mp4', width: 1080, height: 1920, duration_seconds: 31.0, fps: 30, has_audio: true, quality_passed: true },
-                  { id: 2, format_label: '1:1', platform: 'facebook_page', filename: 'zyvo_feed_1x1.mp4', width: 1080, height: 1080, duration_seconds: 31.0, fps: 30, has_audio: true, quality_passed: true },
-                  { id: 3, format_label: '16:9', platform: 'google_business_profile', filename: 'zyvo_landscape_16x9.mp4', width: 1920, height: 1080, duration_seconds: 31.0, fps: 30, has_audio: true, quality_passed: true },
-                ]).map((out) => (
-                  <View key={out.id} style={[styles.selectRow, { borderColor: colors.border }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                        {out.format_label} · {out.platform ?? 'Multi-canal'}
-                      </Text>
-                      <Text style={[typography.caption, { color: colors.textMuted }]}>
-                        {out.width}×{out.height} · {out.duration_seconds}s · {out.fps}fps · Áudio {out.has_audio ? 'OK' : 'Sem áudio'}
-                      </Text>
-                    </View>
-                    <StatusBadge label={out.quality_passed ? 'Validado' : 'Falhou'} tone={out.quality_passed ? 'success' : 'danger'} />
+              <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+                {(Array.isArray(activeJob?.outputs) ? activeJob.outputs : []).length === 0 ? (
+                  <View style={{ gap: spacing.sm }}>
+                    <Text style={[typography.caption, { color: colors.textMuted }]}>
+                      Nenhum vídeo renderizado ainda para esta tarefa.
+                    </Text>
+                    {activeJob?.uuid ? (
+                      <Button
+                        label={renderMutation.isPending ? 'A renderizar vídeo (FFmpeg)...' : 'Renderizar Vídeo Agora (FFmpeg)'}
+                        loading={renderMutation.isPending}
+                        onPress={() => renderMutation.mutate()}
+                      />
+                    ) : null}
                   </View>
-                ))}
+                ) : (
+                  (activeJob?.outputs ?? []).map((out) => {
+                    const sizeMb = (safeNum(out.size_bytes) / (1024 * 1024)).toFixed(2);
+                    return (
+                      <View key={out.id} style={[styles.infoBox, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle, gap: spacing.xs }]}>
+                        <View style={styles.rowBetween}>
+                          <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                            {out.format_label} · {out.platform ?? 'Multi-canal'}
+                          </Text>
+                          <StatusBadge label={out.quality_passed ? 'Validado' : 'Falhou'} tone={out.quality_passed ? 'success' : 'danger'} />
+                        </View>
+                        <Text style={[typography.caption, { color: colors.textMuted }]}>
+                          {out.width}×{out.height} · {safeNum(out.duration_seconds).toFixed(1)}s · {safeNum(out.fps).toFixed(0)}fps · {sizeMb} MB · Áudio {out.has_audio ? 'OK' : 'Sem áudio'}
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: 4 }}>
+                          {out.preview_url ? (
+                            <View style={{ flex: 1 }}>
+                              <Button
+                                size="sm"
+                                label="Reproduzir"
+                                icon={<Play size={14} color="#FFFFFF" />}
+                                onPress={() => void WebBrowser.openBrowserAsync(out.preview_url!)}
+                              />
+                            </View>
+                          ) : null}
+                          {out.download_url ? (
+                            <View style={{ flex: 1 }}>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                label="Descarregar"
+                                icon={<Download size={14} color={colors.textPrimary} />}
+                                onPress={() => void WebBrowser.openBrowserAsync(out.download_url!)}
+                              />
+                            </View>
+                          ) : null}
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
               </View>
+              {Array.isArray(activeJob?.outputs) && activeJob.outputs.length > 0 ? (
+                <View style={{ marginTop: spacing.md }}>
+                  <Button
+                    variant="secondary"
+                    label="Abrir Biblioteca de Media"
+                    icon={<ExternalLink size={15} color={colors.textPrimary} />}
+                    onPress={() => router.push('/(tabs)/library')}
+                  />
+                </View>
+              ) : null}
             </Card>
           </View>
         )}

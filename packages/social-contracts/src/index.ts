@@ -1005,6 +1005,8 @@ export interface VideoOutputRecord {
   subtitle_path: string | null;
   quality_passed: boolean;
   quality_checks?: Record<string, unknown> | null;
+  preview_url?: string | null;
+  download_url?: string | null;
 }
 
 export interface VideoAiInvocationRecord {
