@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZYVO Social — Final Premium Visual Review Gallery</title>
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --ink: #111111;
+      --muted: #66645e;
+      --accent: #6347f5;
+      --border: #e6e4dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 24px 72px;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    header {
+      max-width: 1280px;
+      margin: 0 auto 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 780px;
+      line-height: 1.5;
+    }
+    .grid {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 28px;
+    }
+    figure {
+      margin: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 16px;
+      box-shadow: 0 10px 30px rgba(17, 17, 17, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .frame {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #faf9f6;
+      aspect-ratio: 390 / 844;
+    }
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    figcaption {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 2px 4px 4px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .desc {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .badge {
+      display: inline-block;
+      margin-top: 4px;
+      width: fit-content;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: #f0edff;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="eyebrow">ZYVO Social · Final Premium Visual Review</span>
+    <h1>Galeria Final de Qualidade Visual (390×844)</h1>
+    <p class="subtitle">
+      Capturas reais dos ecrãs implementados após o polimento final de tipografia, hierarquia visual,
+      formatação numérica, iconografia de plataformas, switches e clareza dos estados de IA.
+    </p>
+  </header>
+
+  <main class="grid">
+    <figure>
+      <div class="frame"><img src="01_dashboard.png" alt="Dashboard" /></div>
+      <figcaption>
+        <span class="title">01 · Dashboard Editorial</span>
+        <span class="desc">Ação principal de criação em destaque, sugestões IA e dock inferior limpo.</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="02_studio.png" alt="Estúdio IA" /></div>
+      <figcaption>
+        <span class="title">02 · Estúdio de Conteúdo IA</span>
+        <span class="desc">Criação em 1 toque a partir de produtos, sugestões rápidas ou linguagem natural.</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="03_editor_smart_schedule.png" alt="Editor e Agendamento" /></div>
+      <figcaption>
+        <span class="title">03 · Editor & Agendamento Inteligente</span>
+        <span class="desc">Seleção multi-destino, preenchimento IA por campo e agendamento sem fricção.</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="04_calendar.png" alt="Agenda Editorial" /></div>
+      <figcaption>
+        <span class="title">04 · Agenda Editorial</span>
+        <span class="desc">Marcas universais de plataforma (IG, f, G, ♪) em vez de siglas cortadas.</span>
+        <span class="badge">Polido nesta revisão</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="05_video_studio.png" alt="Estúdio de Vídeo IA" /></div>
+      <figcaption>
+        <span class="title">05 · Estúdio de Vídeo IA</span>
+        <span class="desc">Título promovido para h2 e localizado (“Estúdio de Vídeo IA”) com fluxo de 3 passos.</span>
+        <span class="badge">Polido nesta revisão</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="06_autopilot.png" alt="AI Autopilot" /></div>
+      <figcaption>
+        <span class="title">06 · AI Autopilot</span>
+        <span class="desc">Aba “Histórico”, sub-etiqueta “Formatos permitidos” e chips localizados (Carrossel).</span>
+        <span class="badge">Polido nesta revisão</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="07_settings.png" alt="Conta e Estúdio" /></div>
+      <figcaption>
+        <span class="title">07 · Conta & Estúdio</span>
+        <span class="desc">Subtítulo sem truncamento (“Identidade, tom e privacidade”) e secções 100% localizadas.</span>
+        <span class="badge">Polido nesta revisão</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="08_brand_settings.png" alt="Identidade da Marca" /></div>
+      <figcaption>
+        <span class="title">08 · Identidade da Marca</span>
+        <span class="desc">Botões “Preencher com IA” com borda editorial suave e switch nativo configurado para branco.</span>
+        <span class="badge">Polido nesta revisão</span>
+      </figcaption>
+    </figure>
+
+    <figure>
+      <div class="frame"><img src="09_wallet.png" alt="Carteira e Créditos IA" /></div>
+      <figcaption>
+        <span class="title">09 · Carteira & Créditos IA</span>
+        <span class="desc">Formatação numérica compacta (“185 créditos”, “42 créditos”, “2 créditos”) sem ruído “.00”.</span>
+        <span class="badge">Polido nesta revisão</span>
+      </figcaption>
+    </figure>
+  </main>
+</body>
+</html>
