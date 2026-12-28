@@ -849,19 +849,23 @@ export default function VideoStudioScreen() {
           </View>
         )}
 
-        {/* 12. AI CREDIT ESTIMATE */}
+        {/* 12. UNIFIED ZYVO CREDITS CHECK */}
         {tab === 'estimate' && (
           <View style={styles.stack}>
             <Card>
               <View style={styles.rowBetween}>
                 <View style={styles.rowGap}>
                   <Wallet size={18} color={colors.accent} />
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>Estimativa de Créditos IA</Text>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                    {language === 'pt' ? 'Créditos ZYVO' : language === 'fr' ? 'Crédits ZYVO' : language === 'es' ? 'Créditos ZYVO' : 'ZYVO Credits'}
+                  </Text>
                 </View>
-                <StatusBadge label="Carteira Comercial" tone="accent" />
+                <StatusBadge label={language === 'pt' ? 'Conta Conectada' : 'Connected Account'} tone="accent" />
               </View>
               <Text style={[typography.caption, { color: colors.textMuted, marginTop: 4 }]}>
-                Todas as invocações OpenAI passam obrigatoriamente pela Carteira do ZYVO Comercial. Operações FFmpeg não são cobradas como modelos IA.
+                {language === 'pt'
+                  ? 'Os teus créditos ZYVO funcionam para qualquer tipo de conteúdo IA (texto, imagem e vídeo). Só precisas de ter saldo disponível.'
+                  : 'Your ZYVO credits work for any AI content type (text, image, and video). Just make sure you have available credits.'}
               </Text>
               <View style={[styles.infoBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
                 {(() => {
@@ -872,33 +876,28 @@ export default function VideoStudioScreen() {
                   return (
                     <>
                       <View style={styles.rowBetween}>
-                        <Text style={[typography.caption, { color: colors.textSecondary }]}>Transcrição Whisper</Text>
-                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                          {formatCreditsCompact(estimate?.breakdown.transcription ?? 0.1, cur, language)}
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                          {language === 'pt' ? 'Saldo disponível' : 'Available balance'}
                         </Text>
-                      </View>
-                      <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                        <Text style={[typography.caption, { color: colors.textSecondary }]}>Análise Visual (6 frames)</Text>
-                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                          {formatCreditsCompact(estimate?.breakdown.vision_frames ?? 0.15, cur, language)}
-                        </Text>
-                      </View>
-                      <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                        <Text style={[typography.caption, { color: colors.textSecondary }]}>Plano EDL & Marketing</Text>
-                        <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                          {formatCreditsCompact(estimate?.breakdown.understanding_plan ?? 0.1, cur, language)}
+                        <Text style={[typography.h2, { color: hasEnough ? colors.success : colors.danger }]}>
+                          {formatCreditsCompact(avail, cur, language)}
                         </Text>
                       </View>
                       <View style={[styles.rowBetween, { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }]}>
-                        <Text style={[typography.h3, { color: colors.textPrimary }]}>Total Estimado</Text>
-                        <Text style={[typography.h2, { color: colors.accent }]}>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                          {language === 'pt' ? 'Consumo estimado' : 'Estimated usage'}
+                        </Text>
+                        <Text style={[typography.h3, { color: colors.accent }]}>
                           {formatCreditsCompact(cost, cur, language)}
                         </Text>
                       </View>
-                      <Text style={[typography.micro, { color: hasEnough ? colors.success : colors.danger, marginTop: 6 }]}>
-                        Saldo disponível no Comercial: {formatCreditsCompact(avail, cur, language)}
-                        {!hasEnough ? ' · Saldo insuficiente' : ''}
-                      </Text>
+                      {!hasEnough && (
+                        <Text style={[typography.micro, { color: colors.danger, marginTop: 6 }]}>
+                          {language === 'pt'
+                            ? 'Saldo insuficiente — carrega créditos para continuar.'
+                            : 'Insufficient credits — top up to continue.'}
+                        </Text>
+                      )}
                     </>
                   );
                 })()}
@@ -906,7 +905,7 @@ export default function VideoStudioScreen() {
               <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
                 {!activeJob ? (
                   <Button
-                    label="Selecionar Vídeo Primeiro"
+                    label={language === 'pt' ? 'Selecionar Vídeo Primeiro' : 'Select Video First'}
                     icon={<Upload size={16} color="#FFFFFF" />}
                     onPress={() => {
                       setErrorMsg(null);
@@ -915,13 +914,14 @@ export default function VideoStudioScreen() {
                   />
                 ) : (estimate?.available_balance ?? 0) < (estimate?.estimated_cost ?? 0.35) ? (
                   <Button
-                    label="Carregar Créditos IA"
+                    label={language === 'pt' ? 'Carregar Créditos' : 'Top Up Credits'}
                     icon={<Wallet size={16} color="#FFFFFF" />}
                     onPress={() => router.push('/wallet')}
                   />
                 ) : (
                   <Button
-                    label="Autorizar Créditos e Iniciar Análise IA"
+                    label={language === 'pt' ? 'Iniciar Análise IA' : 'Start AI Analysis'}
+                    icon={<Sparkles size={16} color="#FFFFFF" />}
                     loading={analyzeMutation.isPending}
                     onPress={() => analyzeMutation.mutate()}
                   />
@@ -937,21 +937,22 @@ export default function VideoStudioScreen() {
             <Card>
               <View style={styles.rowGap}>
                 <Wallet size={20} color={colors.danger} />
-                <Text style={[typography.h3, { color: colors.danger }]}>Saldo Insuficiente na Carteira</Text>
+                <Text style={[typography.h3, { color: colors.danger }]}>
+                  {language === 'pt' ? 'Sem Créditos Suficientes' : 'Insufficient Credits'}
+                </Text>
               </View>
               <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>
-                A execução IA foi bloqueada antes de chamar a OpenAI. Não existe fallback gratuito nem cobrança indevida.
+                {language === 'pt'
+                  ? 'Carrega créditos na tua conta ZYVO para continuar a gerar textos, imagens e vídeos com IA.'
+                  : 'Top up credits on your ZYVO account to keep generating AI text, images, and videos.'}
               </Text>
               <View style={[styles.infoBox, { backgroundColor: colors.dangerBg, borderColor: colors.danger }]}>
                 <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                  Necessário: {formatCreditsCompact(estimate?.estimated_cost ?? 0.35, estimate?.currency ?? 'CREDITS', language)} · Disponível: {formatCreditsCompact(estimate?.available_balance ?? 0, estimate?.currency ?? 'CREDITS', language)}
-                </Text>
-                <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 4 }]}>
-                  Carrega créditos na carteira oficial do ZYVO Comercial para desbloquear a análise IA.
+                  {language === 'pt' ? 'Disponível' : 'Available'}: {formatCreditsCompact(estimate?.available_balance ?? 0, estimate?.currency ?? 'CREDITS', language)}
                 </Text>
               </View>
               <View style={{ marginTop: spacing.md }}>
-                <Button label="Abrir Carteira ZYVO Comercial" onPress={() => router.push('/wallet')} />
+                <Button label={language === 'pt' ? 'Carregar Créditos' : 'Top Up Credits'} onPress={() => router.push('/wallet')} />
               </View>
             </Card>
           </View>

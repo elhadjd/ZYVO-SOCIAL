@@ -189,28 +189,42 @@ export default function WalletScreen() {
 
       <Card>
         <SectionTitle
-          title={language === 'pt' ? 'Custo por Operação' : 'Operation Cost Policy'}
+          title={language === 'pt' ? 'Utilização dos Créditos' : language === 'fr' ? 'Utilisation des Crédits' : language === 'es' ? 'Uso de Créditos' : 'Credit Usage'}
           subtitle={
             language === 'pt'
-              ? 'Publicações sociais sem IA não consomem créditos.'
-              : 'Standard social publishing without AI costs zero credits.'
+              ? 'Os teus créditos funcionam para qualquer conteúdo IA. Publicar sem IA é gratuito.'
+              : 'Your credits work for any AI content type. Publishing without AI is free.'
           }
         />
-        {Object.entries(wallet.pricing_table).map(([key, item]) => (
-          <View key={key} style={[styles.row, { borderTopColor: colors.border }]}>
-            <Text style={[typography.body, { color: colors.textPrimary, flex: 1 }]}>{item.label}</Text>
-            <StatusBadge
-              label={
-                item.configured
-                  ? formatAmount(item.cost, wallet.currency, language)
-                  : language === 'pt'
-                    ? 'Gratuito'
-                    : 'Free'
-              }
-              tone={item.configured ? 'accent' : 'neutral'}
-            />
-          </View>
-        ))}
+        {Object.entries(wallet.pricing_table).map(([key, item]) => {
+          const localizedLabel =
+            language === 'pt'
+              ? (
+                  {
+                    ai_text_generation: 'Geração de Texto IA',
+                    ai_image_generation: 'Geração de Imagem IA',
+                    ai_assistant: 'Assistente de Marketing IA',
+                    ai_video_processing: 'Edição de Vídeo IA',
+                    social_publish: 'Publicação Social',
+                  }[key] ?? item.label
+                )
+              : item.label;
+          return (
+            <View key={key} style={[styles.row, { borderTopColor: colors.border }]}>
+              <Text style={[typography.body, { color: colors.textPrimary, flex: 1 }]}>{localizedLabel}</Text>
+              <StatusBadge
+                label={
+                  item.configured
+                    ? formatAmount(item.cost, wallet.currency, language)
+                    : language === 'pt'
+                      ? 'Gratuito'
+                      : 'Free'
+                }
+                tone={item.configured ? 'accent' : 'neutral'}
+              />
+            </View>
+          );
+        })}
       </Card>
 
       <Card>
