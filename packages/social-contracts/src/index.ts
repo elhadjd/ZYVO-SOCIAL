@@ -103,7 +103,22 @@ export interface SocialBrandProfile {
   default_cta: string | null;
   default_hashtags: string[];
   logo_path?: string | null;
+  is_online_only?: boolean;
+  show_address_in_content?: boolean;
 }
+
+export type AiFillFieldName =
+  | 'title'
+  | 'business_name'
+  | 'tagline'
+  | 'short_description'
+  | 'description'
+  | 'full_description'
+  | 'body'
+  | 'cta'
+  | 'target_audience'
+  | 'prompt'
+  | 'hashtags';
 
 export interface SocialAccount {
   id: number;

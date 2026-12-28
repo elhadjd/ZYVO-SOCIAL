@@ -12,6 +12,7 @@ import {
   type ToneOfVoice,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../../src/api/client';
+import { AiFillButton } from '../../src/components/AiFillButton';
 import { ProductImageCreativePanel } from '../../src/components/ProductImageCreativePanel';
 import { Button, Card, Chip, Input, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
@@ -277,13 +278,26 @@ export default function UnifiedAiStudioScreen() {
           <Card>
             <Input
               label={appLang === 'pt' ? '2. O que quer comunicar?' : '2. What do you want to promote?'}
+              labelRight={
+                <AiFillButton
+                  field="prompt"
+                  currentValue={instruction}
+                  productId={selectedProductId}
+                  language={language}
+                  onFilled={(v) => {
+                    setErrorBanner(null);
+                    setInstruction(v);
+                  }}
+                  onError={(message) => setErrorBanner({ message })}
+                />
+              }
               value={instruction}
               onChangeText={setInstruction}
               multiline
               placeholder={
                 appLang === 'pt'
-                  ? 'Ex: Promover o nosso café artesanal com 15% OFF este fim de semana...'
-                  : 'e.g. Promote our artisan espresso with 15% OFF this weekend...'
+                  ? 'Ex: Promover o nosso produto principal com oferta especial este fim de semana...'
+                  : 'e.g. Promote our flagship product with a special weekend offer...'
               }
             />
 

@@ -272,16 +272,24 @@ export function Button({
 
 export function Input({
   label,
+  labelRight,
   error,
   ...props
-}: TextInputProps & { label?: string; error?: string }) {
+}: TextInputProps & { label?: string; labelRight?: React.ReactNode; error?: string }) {
   const { colors } = useTheme();
   return (
     <View style={styles.inputGroup}>
-      {label ? (
-        <Text maxFontSizeMultiplier={1.25} style={[typography.label, { color: colors.textSecondary }]}>
-          {label}
-        </Text>
+      {label || labelRight ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          {label ? (
+            <Text maxFontSizeMultiplier={1.25} style={[typography.label, { color: colors.textSecondary, flexShrink: 1 }]}>
+              {label}
+            </Text>
+          ) : (
+            <View />
+          )}
+          {labelRight ?? null}
+        </View>
       ) : null}
       <TextInput
         placeholderTextColor={colors.textMuted}

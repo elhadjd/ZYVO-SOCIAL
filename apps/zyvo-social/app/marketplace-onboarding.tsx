@@ -42,6 +42,7 @@ import type {
   MarketplaceProfilePayload,
   MarketplaceServiceModel,
 } from '@zyvo/social-contracts';
+import { AiFillButton } from '../src/components/AiFillButton';
 import { GoogleAddressAutocomplete } from '../src/components/GoogleAddressAutocomplete';
 import { ApiError } from '../src/api/client';
 import { Button, Card, Chip, Input, Screen, StatusBadge } from '../src/components/ui';
@@ -509,6 +510,16 @@ export default function MarketplaceOnboardingScreen() {
                 <Card>
                   <Input
                     label="Descrição curta (Marketplace card)"
+                    labelRight={
+                      <AiFillButton
+                        field="short_description"
+                        currentValue={shortDesc}
+                        context={{ full_description: fullDesc, service_model: serviceModel }}
+                        language={language}
+                        onFilled={setShortDesc}
+                        onError={setErrorMessage}
+                      />
+                    }
                     value={shortDesc}
                     onChangeText={setShortDesc}
                     placeholder="Resumo apelativo do teu negócio..."
@@ -517,6 +528,16 @@ export default function MarketplaceOnboardingScreen() {
                   <View style={{ height: spacing.md }} />
                   <Input
                     label="Descrição completa"
+                    labelRight={
+                      <AiFillButton
+                        field="full_description"
+                        currentValue={fullDesc}
+                        context={{ short_description: shortDesc, service_model: serviceModel }}
+                        language={language}
+                        onFilled={setFullDesc}
+                        onError={setErrorMessage}
+                      />
+                    }
                     value={fullDesc}
                     onChangeText={setFullDesc}
                     placeholder="Apresentação profissional dos serviços, produtos e experiência..."

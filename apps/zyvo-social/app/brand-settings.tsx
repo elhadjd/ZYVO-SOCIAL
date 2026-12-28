@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { SupportedLanguage, ToneOfVoice } from '@zyvo/social-contracts';
+import { AiFillButton } from '../src/components/AiFillButton';
 import { Button, Card, Chip, Input, PageHeader, Screen, StateView } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
@@ -35,7 +36,10 @@ export default function BrandSettingsScreen() {
   const [hashtagsText, setHashtagsText] = useState('');
   const [primaryColor, setPrimaryColor] = useState('#121216');
   const [accentColor, setAccentColor] = useState('#5E48FF');
+  const [isOnlineOnly, setIsOnlineOnly] = useState(false);
+  const [showAddressInContent, setShowAddressInContent] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
     const p = brandQuery.data?.data;
@@ -52,6 +56,8 @@ export default function BrandSettingsScreen() {
     setHashtagsText((p.default_hashtags ?? []).join(', '));
     setPrimaryColor(p.primary_color || '#121216');
     setAccentColor(p.accent_color || '#5E48FF');
+    setIsOnlineOnly(Boolean(p.is_online_only));
+    setShowAddressInContent(p.is_online_only ? false : Boolean(p.show_address_in_content));
   }, [brandQuery.data]);
 
   const saveMutation = useMutation({
@@ -67,6 +73,8 @@ export default function BrandSettingsScreen() {
         website_url: websiteUrl.trim() || null,
         default_cta: defaultCta.trim() || null,
         default_hashtags: hashtagsText.split(',').map((s) => s.trim()).filter(Boolean),
+        is_online_only: isOnlineOnly,
+        show_address_in_content: isOnlineOnly ? false : showAddressInContent,
       }),
     onSuccess: () => {
       setSavedNotice(t.brand.saved);
@@ -83,6 +91,14 @@ export default function BrandSettingsScreen() {
       </Screen>
     );
   }
+
+  const aiFieldContext = {
+    brand_name: brandName,
+    industry,
+    tagline,
+    description,
+    target_audience: audience,
+  };
 
   return (
     <Screen>
@@ -108,10 +124,133 @@ export default function BrandSettingsScreen() {
       </View>
 
       <Card>
-        <Input label={t.brand.brandName} value={brandName} onChangeText={setBrandName} />
-        <Input label={t.brand.tagline} value={tagline} onChangeText={setTagline} />
-        <Input label={t.brand.description} value={description} onChangeText={setDescription} multiline />
-        <Input label={t.brand.audience} value={audience} onChangeText={setAudience} />
+        {aiError ? <Text style={[typography.caption, { color: colors.danger }]}>{aiError}</Text> : null}
+
+        <Input
+          label={t.brand.brandName}
+          labelRight={
+            <AiFillButton
+              field="business_name"
+              currentValue={brandName}
+              context={aiFieldContext}
+              language={appLang}
+              onFilled={(v) => { setAiError(null); setBrandName(v); }}
+              onError={setAiError}
+            />
+          }
+          value={brandName}
+          onChangeText={setBrandName}
+        />
+        <Input
+          label={t.brand.tagline}
+          labelRight={
+            <AiFillButton
+              field="tagline"
+              currentValue={tagline}
+              context={aiFieldContext}
+              language={appLang}
+              onFilled={(v) => { setAiError(null); setTagline(v); }}
+              onError={setAiError}
+            />
+          }
+          value={tagline}
+          onChangeText={setTagline}
+        />
+        <Input
+          label={t.brand.description}
+          labelRight={
+            <AiFillButton
+              field="description"
+              currentValue={description}
+              context={aiFieldContext}
+              language={appLang}
+              onFilled={(v) => { setAiError(null); setDescription(v); }}
+              onError={setAiError}
+            />
+          }
+          value={description}
+          onChangeText={setDescription}
+          multiline
+        />
+        <Input
+          label={t.brand.audience}
+          labelRight={
+            <AiFillButton
+              field="target_audience"
+              currentValue={audience}
+              context={aiFieldContext}
+              language={appLang}
+              onFilled={(v) => { setAiError(null); setAudience(v); }}
+              onError={setAiError}
+            />
+          }
+          value={audience}
+          onChangeText={setAudience}
+        />
+
+        {/* Operation Mode & Content Privacy Rules */}
+        <View style={[styles.toggleBox, { backgroundColor: colors.surfaceSubtle }]}>
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[typography.label, { color: colors.textPrimary }]}>
+                {appLang === 'pt'
+                  ? 'Empresa 100% online'
+                  : appLang === 'fr'
+                    ? 'Entreprise 100 % en ligne'
+                    : appLang === 'es'
+                      ? 'Empresa 100 % en línea'
+                      : '100% online business'}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {appLang === 'pt'
+                  ? 'A IA nunca incluirá endereço físico nem convites para loja presencial.'
+                  : appLang === 'fr'
+                    ? "L'IA n'inclura jamais d'adresse physique dans les contenus générés."
+                    : appLang === 'es'
+                      ? 'La IA nunca incluirá dirección física en los contenidos generados.'
+                      : 'AI will never include a physical address or in-store visit copy.'}
+              </Text>
+            </View>
+            <Switch
+              value={isOnlineOnly}
+              onValueChange={(val) => {
+                setIsOnlineOnly(val);
+                if (val) setShowAddressInContent(false);
+              }}
+              trackColor={{ false: colors.border, true: colors.accent }}
+            />
+          </View>
+
+          {!isOnlineOnly ? (
+            <View style={[styles.toggleRow, { marginTop: spacing.sm, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[typography.label, { color: colors.textPrimary }]}>
+                  {appLang === 'pt'
+                    ? 'Permitir endereço nos conteúdos'
+                    : appLang === 'fr'
+                      ? "Autoriser l'adresse dans les contenus"
+                      : appLang === 'es'
+                        ? 'Permitir dirección en los contenidos'
+                        : 'Allow address in generated content'}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                  {appLang === 'pt'
+                    ? 'Desativado por padrão para proteger a privacidade da empresa.'
+                    : appLang === 'fr'
+                      ? 'Désactivé par défaut pour protéger la confidentialité.'
+                      : appLang === 'es'
+                        ? 'Desactivado por defecto para proteger la privacidad.'
+                        : 'Off by default so physical addresses are never added unintentionally.'}
+                </Text>
+              </View>
+              <Switch
+                value={showAddressInContent}
+                onValueChange={setShowAddressInContent}
+                trackColor={{ false: colors.border, true: colors.accent }}
+              />
+            </View>
+          ) : null}
+        </View>
 
         <View style={{ gap: 6 }}>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>{t.brand.tone}</Text>
@@ -132,8 +271,36 @@ export default function BrandSettingsScreen() {
           </View>
         </View>
 
-        <Input label={t.brand.cta} value={defaultCta} onChangeText={setDefaultCta} />
-        <Input label={t.brand.hashtags} value={hashtagsText} onChangeText={setHashtagsText} />
+        <Input
+          label={t.brand.cta}
+          labelRight={
+            <AiFillButton
+              field="cta"
+              currentValue={defaultCta}
+              context={aiFieldContext}
+              language={appLang}
+              onFilled={(v) => { setAiError(null); setDefaultCta(v); }}
+              onError={setAiError}
+            />
+          }
+          value={defaultCta}
+          onChangeText={setDefaultCta}
+        />
+        <Input
+          label={t.brand.hashtags}
+          labelRight={
+            <AiFillButton
+              field="hashtags"
+              currentValue={hashtagsText}
+              context={aiFieldContext}
+              language={appLang}
+              onFilled={(v) => { setAiError(null); setHashtagsText(v.split(/\s+/).join(', ')); }}
+              onError={setAiError}
+            />
+          }
+          value={hashtagsText}
+          onChangeText={setHashtagsText}
+        />
 
         {savedNotice ? <Text style={[typography.caption, { color: colors.success }]}>{savedNotice}</Text> : null}
 
@@ -167,4 +334,13 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', gap: 6 },
   swatch: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  toggleBox: {
+    borderRadius: radius.lg,
+    padding: spacing.md,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
 });

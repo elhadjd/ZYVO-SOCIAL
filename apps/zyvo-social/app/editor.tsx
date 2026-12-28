@@ -26,6 +26,7 @@ import {
   type SocialPublication,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
+import { AiFillButton } from '../src/components/AiFillButton';
 import { Button, Card, Chip, Input, PageHeader, Screen, StateView, StatusBadge } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
@@ -414,7 +415,22 @@ export default function ContentEditorScreen() {
               />
             </View>
 
-            <Input label={t.editor.postTitle} value={title} onChangeText={setTitle} placeholder="Campaign headline" />
+            <Input
+              label={t.editor.postTitle}
+              labelRight={
+                <AiFillButton
+                  field="title"
+                  currentValue={title}
+                  context={{ body, cta }}
+                  language={language}
+                  onFilled={setTitle}
+                  onError={setFeedback}
+                />
+              }
+              value={title}
+              onChangeText={setTitle}
+              placeholder={pt ? 'Título da campanha' : 'Campaign headline'}
+            />
 
             <View style={styles.chipWrap}>
               <Chip label="Master" selected={activeTab === 'master'} onPress={() => setActiveTab('master')} />
@@ -429,18 +445,74 @@ export default function ContentEditorScreen() {
             </View>
 
             {activeTab === 'master' ? (
-              <Input label={t.editor.body} value={body} onChangeText={setBody} multiline placeholder="Write your post copy..." />
+              <Input
+                label={t.editor.body}
+                labelRight={
+                  <AiFillButton
+                    field="body"
+                    currentValue={body}
+                    context={{ title, cta }}
+                    language={language}
+                    onFilled={setBody}
+                    onError={setFeedback}
+                  />
+                }
+                value={body}
+                onChangeText={setBody}
+                multiline
+                placeholder={pt ? 'Escreva a legenda da publicação...' : 'Write your post copy...'}
+              />
             ) : (
               <Input
                 label={`${PLATFORM_META[activeTab].label} · ${(adaptations[activeTab]?.body ?? body).length}/${PLATFORM_META[activeTab].maxChars}`}
+                labelRight={
+                  <AiFillButton
+                    field="body"
+                    currentValue={adaptations[activeTab]?.body ?? body}
+                    context={{ title, platform: activeTab, cta }}
+                    language={language}
+                    onFilled={(v) => updateAdaptationBody(activeTab, v)}
+                    onError={setFeedback}
+                  />
+                }
                 value={adaptations[activeTab]?.body ?? body}
                 onChangeText={(txt) => updateAdaptationBody(activeTab, txt)}
                 multiline
               />
             )}
 
-            <Input label={t.editor.hashtags} value={hashtagsText} onChangeText={setHashtagsText} placeholder="#brand, #offer" />
-            <Input label={t.editor.cta} value={cta} onChangeText={setCta} placeholder="Visite a nossa loja hoje" />
+            <Input
+              label={t.editor.hashtags}
+              labelRight={
+                <AiFillButton
+                  field="hashtags"
+                  currentValue={hashtagsText}
+                  context={{ title, body }}
+                  language={language}
+                  onFilled={(v) => setHashtagsText(v.split(/\s+/).join(', '))}
+                  onError={setFeedback}
+                />
+              }
+              value={hashtagsText}
+              onChangeText={setHashtagsText}
+              placeholder="#brand, #offer"
+            />
+            <Input
+              label={t.editor.cta}
+              labelRight={
+                <AiFillButton
+                  field="cta"
+                  currentValue={cta}
+                  context={{ title, body }}
+                  language={language}
+                  onFilled={setCta}
+                  onError={setFeedback}
+                />
+              }
+              value={cta}
+              onChangeText={setCta}
+              placeholder={pt ? 'Saiba mais' : 'Learn more'}
+            />
 
             {variations.length > 0 ? (
               <View style={{ gap: 6 }}>

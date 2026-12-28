@@ -1,6 +1,7 @@
 import type {
   AccountRelationshipsResponse,
   AdaptationMode,
+  AiFillFieldName,
   AiStatusResponse,
   AiWelcomePayload,
   AssetAutopilotPolicy,
@@ -331,6 +332,26 @@ export class ZyvoSocialApiClient {
     idempotency_key?: string;
   }): Promise<{ data: AssistantResponse; billing?: BillingResult }> {
     return this.request<{ data: AssistantResponse; billing?: BillingResult }>('/ai/assistant', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  fillFieldWithAi(payload: {
+    field: AiFillFieldName;
+    current_value?: string;
+    language?: SupportedLanguage;
+    product_id?: number | null;
+    context?: Record<string, unknown>;
+    idempotency_key?: string;
+  }): Promise<{
+    data: { field: AiFillFieldName; value: string; language: SupportedLanguage; provider: string; model: string };
+    billing?: BillingResult;
+  }> {
+    return this.request<{
+      data: { field: AiFillFieldName; value: string; language: SupportedLanguage; provider: string; model: string };
+      billing?: BillingResult;
+    }>('/ai/fill-field', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
