@@ -3,7 +3,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Bot, Image as ImageIcon, Sparkles, Video, Wand2 } from 'lucide-react-native';
+import { Bot, Image as ImageIcon, ShoppingBag, Sparkles, Video, Wand2 } from 'lucide-react-native';
 import {
   PLATFORM_META,
   type AssistantResponse,
@@ -12,6 +12,7 @@ import {
   type ToneOfVoice,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../../src/api/client';
+import { ProductImageCreativePanel } from '../../src/components/ProductImageCreativePanel';
 import { Button, Card, Chip, Input, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
@@ -229,8 +230,9 @@ export default function UnifiedAiStudioScreen() {
               {appLang === 'pt' ? '1. Escolher produto ou oferta do Comercial (opcional)' : '1. Pick a Commercial product or offer (optional)'}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.prodRow}>
-              {(catalogQuery.data?.data ?? []).slice(0, 6).map((prod, i) => {
+              {(catalogQuery.data?.data ?? []).slice(0, 12).map((prod) => {
                 const selected = selectedProductId === prod.id;
+                const thumbUrl = prod.image || prod.images?.[0]?.url || null;
                 return (
                   <Pressable
                     key={prod.id}
@@ -240,13 +242,19 @@ export default function UnifiedAiStudioScreen() {
                       { backgroundColor: colors.surface, borderColor: selected ? colors.accent : 'transparent', borderWidth: 2 },
                     ]}
                   >
-                    <Image source={PRODUCT_THUMBS[i % PRODUCT_THUMBS.length]} style={styles.prodImg} resizeMode="cover" />
+                    {thumbUrl ? (
+                      <Image source={{ uri: thumbUrl }} style={styles.prodImg} resizeMode="cover" />
+                    ) : (
+                      <View style={[styles.prodImg, { backgroundColor: colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center' }]}>
+                        <ShoppingBag size={24} color={colors.textMuted} />
+                      </View>
+                    )}
                     <View style={{ padding: 8 }}>
                       <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '600' }]} numberOfLines={1}>
                         {prod.name}
                       </Text>
                       {prod.price != null ? (
-                        <Text style={[typography.micro, { color: colors.accent }]}>USD {prod.price.toFixed(2)}</Text>
+                        <Text style={[typography.micro, { color: colors.accent }]}>{prod.price.toFixed(2)}</Text>
                       ) : null}
                     </View>
                   </Pressable>
@@ -254,6 +262,17 @@ export default function UnifiedAiStudioScreen() {
               })}
             </ScrollView>
           </View>
+
+          {selectedProductId && (catalogQuery.data?.data ?? []).find((p) => p.id === selectedProductId) ? (
+            <ProductImageCreativePanel
+              product={(catalogQuery.data?.data ?? []).find((p) => p.id === selectedProductId)!}
+              instruction={instruction}
+              targetPlatforms={targetPlatforms}
+              language={language}
+              onCreated={(contentId) => router.push({ pathname: '/editor', params: { id: String(contentId) } })}
+              onError={(message, topupUrl) => setErrorBanner({ message, topupUrl })}
+            />
+          ) : null}
 
           <Card>
             <Input

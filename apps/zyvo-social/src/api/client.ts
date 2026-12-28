@@ -263,6 +263,28 @@ export class ZyvoSocialApiClient {
     return this.request<{ data: ProductOption[]; promotions?: PromotionOption[] }>(`/products${query}`);
   }
 
+  getProductMedia(productId: number): Promise<import('@zyvo/social-contracts').ProductMediaResponse> {
+    return this.request<import('@zyvo/social-contracts').ProductMediaResponse>(`/products/${productId}/media`);
+  }
+
+  createProductCreative(payload: {
+    product_id: number;
+    creative_type: import('@zyvo/social-contracts').ProductCreativeType;
+    selected_images: Array<{ url?: string; asset_id?: number | null; label?: string }>;
+    instruction?: string;
+    target_platforms?: SocialPlatform[];
+    aspect_ratio?: '1:1' | '4:5' | '9:16' | '16:9';
+    music_mood?: 'none' | 'energetic' | 'calm' | 'corporate' | 'promotional' | 'instrumental';
+    music_track_id?: number | null;
+    language?: SupportedLanguage;
+    idempotency_key?: string;
+  }): Promise<import('@zyvo/social-contracts').ProductCreativeResponse> {
+    return this.request<import('@zyvo/social-contracts').ProductCreativeResponse>('/studio/product-creative', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   // AI Studio & Marketing Assistant
   getAiStatus(): Promise<AiStatusResponse> {
     return this.request<AiStatusResponse>('/ai/status');

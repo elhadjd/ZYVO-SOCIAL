@@ -318,11 +318,54 @@ export interface AiStatusResponse {
   video_ai_editing: { available: boolean; status: string };
 }
 
+export interface ProductImageItem {
+  id: string;
+  asset_id: number | null;
+  url: string;
+  label: string;
+  source: 'product_primary' | 'product_gallery' | 'variant' | 'library' | string;
+}
+
+export interface ProductMusicTrackItem {
+  id: number;
+  title: string;
+  artist?: string | null;
+  mood: string;
+  duration_seconds?: number | null;
+  license_type?: string | null;
+}
+
+export interface ProductMediaResponse {
+  product_id: number;
+  images: ProductImageItem[];
+  music_tracks: ProductMusicTrackItem[];
+}
+
+export type ProductCreativeType = 'carousel' | 'design' | 'short_video';
+
+export interface ProductCreativeResponse {
+  data: {
+    creative_type: ProductCreativeType;
+    content: SocialContent;
+    generated_asset: SocialContentAsset | null;
+    selected_assets: SocialContentAsset[];
+    music_used: { id: number; title: string; mood: string } | null;
+    video_render: {
+      ffmpeg_rendered: boolean;
+      duration_seconds: number | null;
+      aspect_ratio: string;
+      note: string | null;
+    } | null;
+  };
+  billing?: BillingResult;
+}
+
 export interface ProductOption {
   id: number;
   name: string;
   description?: string | null;
   image?: string | null;
+  images?: ProductImageItem[];
   price?: number | null;
   featured?: boolean;
 }
