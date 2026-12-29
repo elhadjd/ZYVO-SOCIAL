@@ -4,30 +4,28 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AlertCircle,
+  ArrowLeft,
+  CalendarClock,
   Check,
   CheckCircle2,
   Clock,
   Eye,
+  Film,
   RefreshCw,
   Send,
-  ShieldCheck,
   Sparkles,
   Trash2,
-  XCircle,
 } from 'lucide-react-native';
 import {
   PLATFORM_META,
-  type AdaptationMode,
   type ContentFormat,
   type ContentPlatform,
-  type DestinationValidationItem,
-  type PlatformAdaptation,
   type SocialPlatform,
   type SocialPublication,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
 import { AiFillButton } from '../src/components/AiFillButton';
-import { Button, Card, Chip, Input, PageHeader, Screen, StateView, StatusBadge } from '../src/components/ui';
+import { Button, Card, Chip, Input, Screen, StateView, StatusBadge } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { getSecureItem, setSecureItem } from '../src/store/storage';
@@ -36,21 +34,14 @@ import { useTheme } from '../src/theme/useTheme';
 import { buildSmartSchedulePresets, pickLang } from '../src/utils/formatters';
 
 const LAST_DEST_KEY = 'zyvo_social_last_destinations';
-const SOCIAL_PLATFORMS: SocialPlatform[] = [
-  'instagram_professional',
-  'facebook_page',
-  'google_business_profile',
-  'tiktok',
-];
 const PLATFORM_MARKS: Record<SocialPlatform, string> = {
   google_business_profile: 'G',
   facebook_page: 'f',
   instagram_professional: 'IG',
   tiktok: '♪',
 };
-const FALLBACK_HERO = require('../assets/demo/espresso.jpg');
 
-type EditorView = 'compose' | 'destinations' | 'validation' | 'results';
+type PublishStep = 1 | 2 | 3 | 4; // 1=Mensagem, 2=Redes, 3=Publicar/Agendar, 4=Resultado
 
 export default function ContentEditorScreen() {
   const router = useRouter();
@@ -58,14 +49,12 @@ export default function ContentEditorScreen() {
   const params = useLocalSearchParams<{ id?: string; view?: string }>();
   const contentId = params.id ? Number(params.id) : null;
   const { language, token } = useAuthStore();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const t = getDictionary(language);
   const pt = language === 'pt';
 
-  const [view, setView] = useState<EditorView>(
-    params.view === 'destinations' || params.view === 'validation' || params.view === 'results'
-      ? params.view
-      : 'compose'
+  const [step, setStep] = useState<PublishStep>(
+    params.view === 'destinations' ? 2 : params.view === 'results' ? 4 : 1
   );
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -73,25 +62,18 @@ export default function ContentEditorScreen() {
   const [cta, setCta] = useState('');
   const [platform, setPlatform] = useState<ContentPlatform>('multi');
   const [format, setFormat] = useState<ContentFormat>('post');
-  const [adaptationMode, setAdaptationMode] = useState<AdaptationMode>('auto');
-  const [adaptations, setAdaptations] = useState<Partial<Record<SocialPlatform, PlatformAdaptation>>>({});
-  const [activeTab, setActiveTab] = useState<'master' | SocialPlatform>('master');
   const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([]);
   const [scheduledAt, setScheduledAt] = useState('');
   const [timezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [validationResults, setValidationResults] = useState<DestinationValidationItem[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const [batchResults, setBatchResults] = useState<{
     overallStatus: string;
     created: SocialPublication[];
     errors: Array<{ social_account_id: number; account_name?: string; platform: SocialPlatform; message: string }>;
   } | null>(null);
-
-  useEffect(() => {
-    if (params.view === 'compose' || params.view === 'destinations' || params.view === 'validation' || params.view === 'results') {
-      setView(params.view);
-    }
-  }, [params.view]);
 
   const contentQuery = useQuery({
     queryKey: ['social-content', contentId],
@@ -104,22 +86,17 @@ export default function ContentEditorScreen() {
     queryFn: () => apiClient.getAccounts(),
   });
 
-  const pubsQuery = useQuery({
-    queryKey: ['social-publications', 'results-view'],
-    queryFn: () => apiClient.listPublications(),
-    enabled: view === 'results',
-  });
+  const schedulePresets = useMemo(() => buildSmartSchedulePresets(language), [language]);
 
   useEffect(() => {
     const item = contentQuery.data?.data;
     if (!item) return;
-    setTitle(item.title);
-    setBody(item.body);
+    setTitle(item.title ?? '');
+    setBody(item.body ?? '');
     setHashtagsText((item.hashtags ?? []).join(', '));
     setCta(item.call_to_action ?? '');
     setPlatform(item.platform);
     setFormat(item.content_format);
-    setAdaptations(item.platform_adaptations ?? {});
   }, [contentQuery.data]);
 
   const allAccounts = accountsQuery.data?.accounts ?? [];
@@ -132,7 +109,6 @@ export default function ContentEditorScreen() {
     [allAccounts]
   );
 
-  // Restore last selected destinations (convenience memory) without ever auto-publishing
   useEffect(() => {
     if (publishableAccounts.length === 0 || selectedAccountIds.length > 0) return;
     getSecureItem(LAST_DEST_KEY)
@@ -150,95 +126,57 @@ export default function ContentEditorScreen() {
       .catch(() => setSelectedAccountIds(publishableAccounts.map((a) => a.id)));
   }, [publishableAccounts.length]);
 
-  const updateSelection = (next: number[]) => {
+  const toggleAccount = (id: number) => {
+    const next = selectedAccountIds.includes(id)
+      ? selectedAccountIds.filter((x) => x !== id)
+      : [...selectedAccountIds, id];
     setSelectedAccountIds(next);
     void setSecureItem(LAST_DEST_KEY, JSON.stringify(next));
   };
 
-  const toggleAccount = (id: number) => {
-    updateSelection(
-      selectedAccountIds.includes(id)
-        ? selectedAccountIds.filter((x) => x !== id)
-        : [...selectedAccountIds, id]
-    );
-  };
-
-  const selectByPlatform = (p: SocialPlatform) => {
-    const ids = publishableAccounts.filter((a) => a.platform === p).map((a) => a.id);
-    if (ids.length === 0) return;
-    const allSelected = ids.every((id) => selectedAccountIds.includes(id));
-    if (allSelected) {
-      updateSelection(selectedAccountIds.filter((id) => !ids.includes(id)));
-    } else {
-      updateSelection(Array.from(new Set([...selectedAccountIds, ...ids])));
-    }
-  };
-
-  const validateMutation = useMutation({
-    mutationFn: async () => {
-      if (!contentId) throw new Error('Save content first.');
-      const targetIds = selectedAccountIds.length > 0 ? selectedAccountIds : allAccounts.map((a) => a.id);
-      return apiClient.validateDestinations({
-        social_content_id: contentId,
-        social_account_ids: targetIds,
-        adaptation_mode: adaptationMode,
-      });
-    },
-    onSuccess: (res) => {
-      setValidationResults(res.destinations);
-    },
-  });
-
-  useEffect(() => {
-    if (view === 'validation' && contentId && allAccounts.length > 0 && validationResults.length === 0 && !validateMutation.isPending) {
-      validateMutation.mutate();
-    }
-  }, [view, contentId, allAccounts.length]);
-
-  const updateAdaptationBody = (plat: SocialPlatform, text: string) => {
-    setAdaptations((prev) => ({
-      ...prev,
-      [plat]: {
-        body: text,
-        hashtags: prev[plat]?.hashtags ?? hashtagsText.split(',').map((s) => s.trim()).filter(Boolean),
-        call_to_action: prev[plat]?.call_to_action ?? cta,
-      },
-    }));
-  };
-
-  const saveMutation = useMutation({
-    mutationFn: async () => {
+  const saveAndContinueMutation = useMutation({
+    mutationFn: async (advanceToStep2: boolean) => {
       const hashtags = hashtagsText.split(',').map((s) => s.trim()).filter(Boolean);
+      const safeTitle = title.trim() || (pt ? 'Nova Publicação' : 'New Post');
+      const safeBody = body.trim();
+
+      let savedId = contentId;
       if (contentId) {
-        return apiClient.updateContent(contentId, {
-          title: title.trim(),
-          body: body.trim(),
+        await apiClient.updateContent(contentId, {
+          title: safeTitle,
+          body: safeBody,
           hashtags,
           call_to_action: cta.trim() || undefined,
           platform,
           content_format: format,
-          platform_adaptations: adaptations,
         });
+      } else {
+        const res = await apiClient.createContent({
+          title: safeTitle,
+          body: safeBody,
+          hashtags,
+          call_to_action: cta.trim() || undefined,
+          platform,
+          content_format: format,
+          language,
+        });
+        savedId = res.data.id;
       }
-      return apiClient.createContent({
-        title: title.trim(),
-        body: body.trim(),
-        hashtags,
-        call_to_action: cta.trim() || undefined,
-        platform,
-        content_format: format,
-        language,
-      });
+      return { savedId, advanceToStep2 };
     },
-    onSuccess: (res) => {
-      setFeedback(pt ? 'Alterações guardadas.' : 'Changes saved.');
+    onSuccess: ({ savedId, advanceToStep2 }) => {
+      setErrorMsg(null);
+      setFeedback(pt ? 'Publicação guardada.' : 'Post saved.');
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
-      if (!contentId) {
-        router.replace({ pathname: '/editor', params: { id: String(res.data.id) } });
+      if (!contentId && savedId) {
+        router.replace({ pathname: '/editor', params: { id: String(savedId), view: advanceToStep2 ? 'destinations' : 'compose' } });
+      }
+      if (advanceToStep2) {
+        setStep(2);
       }
     },
-    onError: (err) => setFeedback(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
   });
 
   const regenImageMutation = useMutation({
@@ -253,43 +191,52 @@ export default function ContentEditorScreen() {
       });
     },
     onSuccess: () => {
-      setFeedback(pt ? 'Nova imagem gerada e anexada.' : 'New image generated and attached.');
+      setThumbFailed(false);
+      setErrorMsg(null);
+      setFeedback(pt ? 'Nova imagem IA gerada e anexada.' : 'New AI image generated and attached.');
       void queryClient.invalidateQueries({ queryKey: ['social-content', contentId] });
     },
-    onError: (err) => setFeedback(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
   });
 
   const batchPublishMutation = useMutation({
     mutationFn: async (mode: 'now' | 'schedule') => {
-      if (!contentId || selectedAccountIds.length === 0) {
-        throw new Error(pt ? 'Selecione pelo menos um destino elegível.' : 'Select at least one eligible destination.');
+      if (!contentId) {
+        throw new Error(pt ? 'Guarda a publicação no passo 1 primeiro.' : 'Save the post in step 1 first.');
+      }
+      if (selectedAccountIds.length === 0) {
+        throw new Error(pt ? 'Seleciona pelo menos uma rede social no passo 2.' : 'Select at least one social network in step 2.');
+      }
+      if (mode === 'schedule' && !scheduledAt.trim()) {
+        throw new Error(pt ? 'Escolhe um horário para agendar.' : 'Choose a schedule time.');
       }
       return apiClient.batchPublish({
         social_content_id: contentId,
         social_account_ids: selectedAccountIds,
         scheduled_at: mode === 'schedule' ? scheduledAt.trim() : null,
         timezone,
-        adaptation_mode: adaptationMode,
+        adaptation_mode: 'auto',
         idempotency_key: `batch-${contentId}-${mode === 'schedule' ? scheduledAt : Date.now()}`,
       });
     },
     onSuccess: (res) => {
+      setErrorMsg(null);
       setBatchResults({
         overallStatus: res.overall_status || (res.errors.length > 0 ? 'partial_success' : 'all_accepted'),
         created: res.data,
         errors: res.errors,
       });
-      setView('results');
+      setStep(4);
       void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
     },
-    onError: (err) => setFeedback(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
   });
 
   const retrySingleMutation = useMutation({
     mutationFn: (pubId: number) => apiClient.retryPublication(pubId),
     onSuccess: () => {
-      setFeedback(pt ? 'Destino reenviado para fila sem duplicar os restantes.' : 'Failed destination requeued without duplicating others.');
+      setFeedback(pt ? 'Destino reenviado para publicação.' : 'Destination requeued.');
       void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
     },
   });
@@ -298,8 +245,10 @@ export default function ContentEditorScreen() {
     mutationFn: () => apiClient.deleteContent(contentId as number),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
       router.back();
     },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
   });
 
   if (contentId && contentQuery.isLoading) {
@@ -311,86 +260,152 @@ export default function ContentEditorScreen() {
   }
 
   const firstAsset = contentQuery.data?.data.assets?.[0];
-  const variations = contentQuery.data?.data.variations ?? [];
-  const displayedPublications = batchResults?.created ?? pubsQuery.data?.data ?? [];
+  const isVideoAsset = firstAsset?.asset_type === 'video';
+  const progressPercent = step === 1 ? '33%' : step === 2 ? '66%' : '100%';
 
   return (
     <Screen>
-      <PageHeader
-        title={pickLang(language, { pt: 'Editar Publicação', en: 'Edit Post', fr: 'Modifier le post', es: 'Editar publicación' })}
-        subtitle={
-          pt
-            ? `${selectedAccountIds.length} destino(s) · ${adaptationMode === 'auto' ? 'IA adapta cada rede' : 'Mesmo texto'}`
-            : `${selectedAccountIds.length} target(s) · ${adaptationMode === 'auto' ? 'AI auto-adapts' : 'Same copy'}`
-        }
-        onBack={() => router.back()}
-        right={
-          contentId ? (
-            <Pressable
-              onPress={() =>
-                router.push({ pathname: '/preview', params: { id: String(contentId), platform: 'instagram_professional' } })
-              }
-              style={[styles.previewPill, { backgroundColor: colors.accentSoft }]}
-            >
-              <Eye size={14} color={colors.accent} />
-              <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]}>Preview</Text>
-            </Pressable>
-          ) : null
-        }
-      />
+      {/* Top Step Header */}
+      <View style={styles.headerRow}>
+        <Pressable
+          onPress={() => {
+            if (step === 2) setStep(1);
+            else if (step === 3) setStep(2);
+            else router.back();
+          }}
+          style={[styles.backBtn, { backgroundColor: colors.surface }]}
+        >
+          <ArrowLeft size={18} color={colors.textPrimary} />
+        </Pressable>
 
-      {/* 4-Step Progressive Disclosure Bar */}
-      <View style={[styles.segmentBar, { backgroundColor: colors.surfaceSubtle }]}>
-        {(
-          [
-            ['compose', pt ? 'Conteúdo' : 'Copy'],
-            ['destinations', pt ? `Destinos (${selectedAccountIds.length})` : `Targets (${selectedAccountIds.length})`],
-            ['validation', pt ? 'Validar' : 'Validate'],
-            ['results', pt ? 'Resultados' : 'Results'],
-          ] as Array<[EditorView, string]>
-        ).map(([key, label]) => {
-          const active = view === key;
-          return (
-            <Pressable
-              key={key}
-              onPress={() => setView(key)}
-              style={[styles.segmentItem, active && { backgroundColor: isDark ? colors.surfaceElevated : colors.surface }]}
-            >
-              <Text
-                style={[
-                  typography.micro,
-                  { color: active ? colors.textPrimary : colors.textSecondary, fontWeight: active ? '700' : '600' },
-                ]}
-                numberOfLines={1}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <View style={{ flex: 1 }}>
+          <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]}>
+            {step <= 3
+              ? pickLang(language, {
+                  pt: `PASSO ${step} DE 3`,
+                  en: `STEP ${step} OF 3`,
+                  fr: `ÉTAPE ${step} SUR 3`,
+                  es: `PASO ${step} DE 3`,
+                })
+              : pickLang(language, { pt: 'CONCLUÍDO', en: 'DONE', fr: 'TERMINÉ', es: 'LISTO' })}
+          </Text>
+          <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+            <View style={[styles.progressFill, { backgroundColor: colors.accent, width: progressPercent }]} />
+          </View>
+        </View>
+
+        {contentId && step <= 3 ? (
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: '/preview', params: { id: String(contentId), platform: 'instagram_professional' } })
+            }
+            style={[styles.previewPill, { backgroundColor: colors.accentSoft }]}
+          >
+            <Eye size={14} color={colors.accent} />
+            <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]}>
+              {pt ? 'Ver' : 'Preview'}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {feedback ? (
-        <Card style={{ backgroundColor: colors.accentSoft }}>
-          <Text style={[typography.caption, { color: colors.accent, fontWeight: '600' }]}>{feedback}</Text>
-        </Card>
+      {/* Stepper Pills (1. Mensagem · 2. Redes · 3. Publicar) */}
+      {step <= 3 ? (
+        <View style={[styles.stepPillBar, { backgroundColor: colors.surfaceSubtle }]}>
+          {(
+            [
+              [1, pickLang(language, { pt: '1. Mensagem', en: '1. Message', fr: '1. Message', es: '1. Mensaje' })],
+              [2, pickLang(language, { pt: '2. Redes', en: '2. Networks', fr: '2. Réseaux', es: '2. Redes' })],
+              [3, pickLang(language, { pt: '3. Publicar', en: '3. Publish', fr: '3. Publier', es: '3. Publicar' })],
+            ] as Array<[1 | 2 | 3, string]>
+          ).map(([sNum, label]) => {
+            const active = step === sNum;
+            const done = step > sNum;
+            return (
+              <Pressable
+                key={sNum}
+                onPress={() => setStep(sNum)}
+                style={[styles.stepPill, active && { backgroundColor: colors.surface }]}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    {
+                      color: active ? colors.textPrimary : done ? colors.accent : colors.textSecondary,
+                      fontWeight: active ? '700' : '600',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       ) : null}
 
-      {/* VIEW 1: COMPOSE + ADAPTATION MODE */}
-      {view === 'compose' && (
-        <View style={{ gap: 14 }}>
+      {feedback ? (
+        <View style={[styles.banner, { backgroundColor: colors.accentSoft }]}>
+          <CheckCircle2 size={15} color={colors.accent} />
+          <Text style={[typography.caption, { color: colors.accent, fontWeight: '600', flex: 1 }]}>{feedback}</Text>
+        </View>
+      ) : null}
+
+      {errorMsg ? (
+        <View style={[styles.banner, { backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1 }]}>
+          <AlertCircle size={15} color={colors.danger} />
+          <Text style={[typography.caption, { color: colors.danger, flex: 1 }]}>{errorMsg}</Text>
+        </View>
+      ) : null}
+
+      {/* ================================================================= */}
+      {/* PASSO 1 — MENSAGEM E VISUAL                                       */}
+      {/* ================================================================= */}
+      {step === 1 ? (
+        <View style={{ gap: spacing.md, paddingBottom: 40 }}>
+          <View>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>
+              {pickLang(language, {
+                pt: 'Revê a tua publicação',
+                en: 'Review your post',
+                fr: 'Vérifiez votre publication',
+                es: 'Revisa tu publicación',
+              })}
+            </Text>
+            <Text style={[typography.body, { color: colors.textSecondary, marginTop: 4 }]}>
+              {pickLang(language, {
+                pt: 'Podes editar o texto ou clicar no botão IA para preencher automaticamente.',
+                en: 'Edit the text or tap the AI button to auto-fill instantly.',
+                fr: "Modifiez le texte ou utilisez le bouton IA pour remplir automatiquement.",
+                es: 'Edita el texto o toca el botón IA para rellenar automáticamente.',
+              })}
+            </Text>
+          </View>
+
+          {/* Fast Cached Thumbnail Preview of Attached Media */}
           {firstAsset && token ? (
-            <View style={styles.heroMedia}>
-              <Image
-                source={{ uri: apiClient.getAssetFileUrl(firstAsset.id), headers: { Authorization: `Bearer ${token}` } }}
-                style={styles.fillImg}
-                resizeMode="cover"
-              />
-              {contentId ? (
+            <View style={[styles.heroMedia, { backgroundColor: colors.navy }]}>
+              {!thumbFailed ? (
+                <Image
+                  source={{ uri: apiClient.getAssetThumbUrl(firstAsset.id), headers: { Authorization: `Bearer ${token}` } }}
+                  style={styles.fillImg}
+                  resizeMode="cover"
+                  onError={() => setThumbFailed(true)}
+                />
+              ) : (
+                <View style={styles.mediaPlaceholder}>
+                  <Film size={28} color="#FFFFFF" />
+                  <Text style={[typography.caption, { color: 'rgba(255,255,255,0.8)', marginTop: 6 }]}>
+                    {isVideoAsset ? 'Vídeo anexado' : 'Imagem anexada'}
+                  </Text>
+                </View>
+              )}
+              {contentId && !isVideoAsset ? (
                 <Pressable onPress={() => regenImageMutation.mutate()} style={styles.regenBtn}>
                   <RefreshCw size={13} color="#FFFFFF" />
                   <Text style={styles.regenText}>
-                    {regenImageMutation.isPending ? '...' : pt ? 'Regenerar Imagem IA' : 'Regenerate Image'}
+                    {regenImageMutation.isPending ? '...' : pt ? 'Nova imagem IA' : 'New AI image'}
                   </Text>
                 </Pressable>
               ) : null}
@@ -399,15 +414,15 @@ export default function ContentEditorScreen() {
             <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <View style={{ flex: 1 }}>
                 <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                  {pickLang(language, { pt: 'Sem imagem associada', en: 'No visual attached yet', fr: 'Aucun visuel associé', es: 'Sin imagen adjunta' })}
+                  {pickLang(language, { pt: 'Sem imagem anexada', en: 'No visual attached', fr: 'Aucun visuel', es: 'Sin imagen' })}
                 </Text>
                 <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                  {pickLang(language, { pt: 'Gera um visual profissional em 1 toque com IA.', en: 'Generate a studio visual in 1 tap with AI.', fr: 'Générez un visuel pro en 1 clic.', es: 'Genera una imagen profesional en 1 toque.' })}
+                  {pickLang(language, { pt: 'A IA pode gerar uma imagem em 1 toque.', en: 'AI can generate an image in 1 tap.', fr: "L'IA peut générer une image.", es: 'La IA puede generar una imagen.' })}
                 </Text>
               </View>
               {contentId ? (
                 <Button
-                  label={regenImageMutation.isPending ? '...' : pickLang(language, { pt: 'Gerar IA', en: 'AI Image', fr: 'Image IA', es: 'Imagen IA' })}
+                  label={regenImageMutation.isPending ? '...' : pt ? 'Gerar IA' : 'AI Image'}
                   size="sm"
                   variant="spark"
                   onPress={() => regenImageMutation.mutate()}
@@ -417,22 +432,6 @@ export default function ContentEditorScreen() {
           )}
 
           <Card style={{ gap: 12 }}>
-            <Text style={[typography.micro, { color: colors.textMuted }]}>
-              {pt ? 'MODO DE DISTRIBUIÇÃO' : 'DISTRIBUTION MODE'}
-            </Text>
-            <View style={styles.chipWrap}>
-              <Chip
-                label={pt ? '✦ Adaptação automática IA' : '✦ AI Auto-Adapt'}
-                selected={adaptationMode === 'auto'}
-                onPress={() => setAdaptationMode('auto')}
-              />
-              <Chip
-                label={pt ? 'Mesmo texto em todas' : 'Same content everywhere'}
-                selected={adaptationMode === 'same_content'}
-                onPress={() => setAdaptationMode('same_content')}
-              />
-            </View>
-
             <Input
               label={t.editor.postTitle}
               labelRight={
@@ -442,184 +441,137 @@ export default function ContentEditorScreen() {
                   context={{ body, cta }}
                   language={language}
                   onFilled={setTitle}
-                  onError={setFeedback}
+                  onError={setErrorMsg}
                 />
               }
               value={title}
               onChangeText={setTitle}
-              placeholder={pt ? 'Título da campanha' : 'Campaign headline'}
+              placeholder={pt ? 'Ex: Novidade da semana' : 'E.g. Weekly highlight'}
             />
 
-            <View style={styles.chipWrap}>
-              <Chip label="Master" selected={activeTab === 'master'} onPress={() => setActiveTab('master')} />
-              {SOCIAL_PLATFORMS.map((p) => (
-                <Chip
-                  key={p}
-                  label={PLATFORM_META[p].shortLabel}
-                  selected={activeTab === p}
-                  onPress={() => setActiveTab(p)}
+            <Input
+              label={pickLang(language, { pt: 'Texto / Legenda', en: 'Caption', fr: 'Légende', es: 'Texto / Descripción' })}
+              labelRight={
+                <AiFillButton
+                  field="body"
+                  currentValue={body}
+                  context={{ title, cta }}
+                  language={language}
+                  onFilled={setBody}
+                  onError={setErrorMsg}
                 />
-              ))}
-            </View>
-
-            {activeTab === 'master' ? (
-              <Input
-                label={t.editor.body}
-                labelRight={
-                  <AiFillButton
-                    field="body"
-                    currentValue={body}
-                    context={{ title, cta }}
-                    language={language}
-                    onFilled={setBody}
-                    onError={setFeedback}
-                  />
-                }
-                value={body}
-                onChangeText={setBody}
-                multiline
-                placeholder={pt ? 'Escreva a legenda da publicação...' : 'Write your post copy...'}
-              />
-            ) : (
-              <Input
-                label={`${PLATFORM_META[activeTab].label} · ${(adaptations[activeTab]?.body ?? body).length}/${PLATFORM_META[activeTab].maxChars}`}
-                labelRight={
-                  <AiFillButton
-                    field="body"
-                    currentValue={adaptations[activeTab]?.body ?? body}
-                    context={{ title, platform: activeTab, cta }}
-                    language={language}
-                    onFilled={(v) => updateAdaptationBody(activeTab, v)}
-                    onError={setFeedback}
-                  />
-                }
-                value={adaptations[activeTab]?.body ?? body}
-                onChangeText={(txt) => updateAdaptationBody(activeTab, txt)}
-                multiline
-              />
-            )}
+              }
+              value={body}
+              onChangeText={setBody}
+              multiline
+              placeholder={pt ? 'Escreve a mensagem ou clica em IA acima...' : 'Write your message or tap AI above...'}
+            />
 
             <Input
-              label={t.editor.hashtags}
+              label={pickLang(language, { pt: 'Hashtags (opcional)', en: 'Hashtags (optional)', fr: 'Hashtags (optionnel)', es: 'Hashtags (opcional)' })}
               labelRight={
                 <AiFillButton
                   field="hashtags"
                   currentValue={hashtagsText}
                   context={{ title, body }}
                   language={language}
-                  onFilled={(v) => setHashtagsText(v.split(/\s+/).join(', '))}
-                  onError={setFeedback}
+                  onFilled={setHashtagsText}
+                  onError={setErrorMsg}
                 />
               }
               value={hashtagsText}
               onChangeText={setHashtagsText}
-              placeholder="#brand, #offer"
+              placeholder="#negocio, #novidade"
             />
-            <Input
-              label={t.editor.cta}
-              labelRight={
-                <AiFillButton
-                  field="cta"
-                  currentValue={cta}
-                  context={{ title, body }}
-                  language={language}
-                  onFilled={setCta}
-                  onError={setFeedback}
-                />
-              }
-              value={cta}
-              onChangeText={setCta}
-              placeholder={pt ? 'Saiba mais' : 'Learn more'}
-            />
-
-            {variations.length > 0 ? (
-              <View style={{ gap: 6 }}>
-                <Text style={[typography.micro, { color: colors.textMuted }]}>
-                  {pt ? 'VARIAÇÕES IA (TOQUE PARA APLICAR)' : 'AI VARIATIONS (TAP TO APPLY)'}
-                </Text>
-                <View style={styles.chipWrap}>
-                  {variations.map((v, i) => (
-                    <Chip
-                      key={i}
-                      label={v.angle || `Variation ${i + 1}`}
-                      onPress={() => {
-                        if (v.title) setTitle(v.title);
-                        setBody(v.body);
-                        setActiveTab('master');
-                      }}
-                    />
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Button
-                  label={saveMutation.isPending ? t.editor.saving : t.editor.save}
-                  variant="secondary"
-                  loading={saveMutation.isPending}
-                  disabled={!title.trim() || !body.trim()}
-                  onPress={() => saveMutation.mutate()}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button
-                  label={pt ? 'Escolher destinos →' : 'Choose targets →'}
-                  variant="spark"
-                  onPress={() => setView('destinations')}
-                />
-              </View>
-            </View>
           </Card>
 
+          <Button
+            label={
+              saveAndContinueMutation.isPending
+                ? pickLang(language, { pt: 'A guardar...', en: 'Saving...', fr: 'Enregistrement...', es: 'Guardando...' })
+                : pickLang(language, {
+                    pt: 'Guardar e Escolher Redes →',
+                    en: 'Save & Choose Networks →',
+                    fr: 'Enregistrer et choisir réseaux →',
+                    es: 'Guardar y elegir redes →',
+                  })
+            }
+            variant="spark"
+            loading={saveAndContinueMutation.isPending}
+            onPress={() => saveAndContinueMutation.mutate(true)}
+          />
+
           {contentId ? (
-            <Button
-              label={t.editor.delete}
-              variant="danger"
-              icon={<Trash2 size={15} color={colors.danger} />}
-              loading={deleteMutation.isPending}
-              onPress={() => deleteMutation.mutate()}
-            />
+            confirmDelete ? (
+              <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1, gap: 10 }}>
+                <Text style={[typography.caption, { color: colors.danger, fontWeight: '700' }]}>
+                  {pickLang(language, { pt: 'Eliminar esta publicação permanentemente?', en: 'Permanently delete this post?', fr: 'Supprimer définitivement ?', es: '¿Eliminar permanentemente?' })}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      size="sm"
+                      label={pt ? 'Sim, eliminar' : 'Yes, delete'}
+                      loading={deleteMutation.isPending}
+                      onPress={() => deleteMutation.mutate()}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button size="sm" variant="secondary" label={pt ? 'Cancelar' : 'Cancel'} onPress={() => setConfirmDelete(false)} />
+                  </View>
+                </View>
+              </Card>
+            ) : (
+              <Button
+                variant="secondary"
+                label={pickLang(language, { pt: 'Eliminar publicação', en: 'Delete post', fr: 'Supprimer', es: 'Eliminar publicación' })}
+                icon={<Trash2 size={15} color={colors.danger} />}
+                onPress={() => setConfirmDelete(true)}
+              />
+            )
           ) : null}
         </View>
-      )}
+      ) : null}
 
-      {/* VIEW 2: SMART MULTI-DESTINATION SELECTOR */}
-      {view === 'destinations' && (
-        <View style={{ gap: 14 }}>
-          <Card style={{ gap: 12 }}>
-            <View style={styles.rowBetween}>
-              <Text style={[typography.h2, { color: colors.textPrimary }]}>
-                {pt ? 'Selecionar destinos' : 'Select destinations'}
-              </Text>
-              <StatusBadge label={`${selectedAccountIds.length}/${publishableAccounts.length}`} tone="accent" />
-            </View>
-
-            <View style={styles.chipWrap}>
-              <Chip
-                label={pt ? 'Todos elegíveis' : 'All eligible'}
-                selected={selectedAccountIds.length === publishableAccounts.length && publishableAccounts.length > 0}
-                onPress={() => updateSelection(publishableAccounts.map((a) => a.id))}
-              />
-              {SOCIAL_PLATFORMS.map((p) => {
-                const count = publishableAccounts.filter((a) => a.platform === p).length;
-                if (count === 0) return null;
-                return (
-                  <Chip
-                    key={p}
-                    label={`${PLATFORM_META[p].shortLabel} (${count})`}
-                    selected={publishableAccounts
-                      .filter((a) => a.platform === p)
-                      .every((a) => selectedAccountIds.includes(a.id))}
-                    onPress={() => selectByPlatform(p)}
-                  />
-                );
+      {/* ================================================================= */}
+      {/* PASSO 2 — ESCOLHER REDES SOCIAIS                                  */}
+      {/* ================================================================= */}
+      {step === 2 ? (
+        <View style={{ gap: spacing.md, paddingBottom: 40 }}>
+          <View>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>
+              {pickLang(language, {
+                pt: 'Onde queres publicar?',
+                en: 'Where do you want to publish?',
+                fr: 'Où souhaitez-vous publier ?',
+                es: '¿Dónde quieres publicar?',
               })}
-              <Chip label={pt ? 'Limpar' : 'Clear'} selected={false} onPress={() => updateSelection([])} />
-            </View>
+            </Text>
+            <Text style={[typography.body, { color: colors.textSecondary, marginTop: 4 }]}>
+              {pickLang(language, {
+                pt: 'Seleciona uma ou várias contas. A IA adapta o conteúdo para cada rede.',
+                en: 'Select one or more accounts. AI adapts the content for each network.',
+                fr: "Sélectionnez un ou plusieurs comptes. L'IA adapte pour chaque réseau.",
+                es: 'Selecciona una o varias cuentas. La IA adapta el contenido para cada red.',
+              })}
+            </Text>
+          </View>
 
-            <View style={{ gap: 10 }}>
+          {publishableAccounts.length === 0 ? (
+            <StateView
+              kind="empty"
+              title={pickLang(language, { pt: 'Nenhuma conta ligada', en: 'No connected accounts', fr: 'Aucun compte connecté', es: 'Sin cuentas conectadas' })}
+              message={pickLang(language, {
+                pt: 'Liga o teu Instagram, Facebook, Google Business ou TikTok para publicar.',
+                en: 'Connect Instagram, Facebook, Google Business or TikTok to publish.',
+                fr: 'Connectez vos réseaux sociaux pour publier.',
+                es: 'Conecta tus redes sociales para publicar.',
+              })}
+              actionLabel={pickLang(language, { pt: 'Ligar contas sociais', en: 'Connect accounts', fr: 'Connecter comptes', es: 'Conectar cuentas' })}
+              onAction={() => router.push('/(tabs)/accounts')}
+            />
+          ) : (
+            <View style={{ gap: spacing.sm }}>
               {publishableAccounts.map((acc) => {
                 const selected = selectedAccountIds.includes(acc.id);
                 const meta = PLATFORM_META[acc.platform];
@@ -628,286 +580,215 @@ export default function ContentEditorScreen() {
                     key={acc.id}
                     onPress={() => toggleAccount(acc.id)}
                     style={[
-                      styles.destCard,
+                      styles.accountOption,
                       {
-                        backgroundColor: selected
-                          ? isDark
-                            ? 'rgba(123,105,255,0.16)'
-                            : '#F5F3FF'
-                          : colors.surfaceSubtle,
-                        borderColor: selected ? colors.accent : 'transparent',
-                        borderWidth: 1.5,
+                        backgroundColor: selected ? colors.accentSoft : colors.surface,
+                        borderColor: selected ? colors.accent : colors.border,
                       },
                     ]}
                   >
-                    <View style={[styles.platBadgeSm, { backgroundColor: meta.accentColor }]}>
-                      <Text style={styles.platMarkSm}>{PLATFORM_MARKS[acc.platform]}</Text>
+                    <View style={[styles.platTile, { backgroundColor: meta.accentColor }]}>
+                      <Text style={styles.platMark}>{PLATFORM_MARKS[acc.platform]}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-                        {acc.account_name ?? acc.external_account_id}
+                        {acc.account_name}
                       </Text>
-                      <Text style={[typography.micro, { color: colors.textSecondary }]}>
-                        {meta.shortLabel} {acc.account_handle ? `· ${acc.account_handle}` : ''}
+                      <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                        {meta.label}
                       </Text>
                     </View>
                     <View
                       style={[
-                        styles.checkDot,
+                        styles.checkCircle,
                         {
                           backgroundColor: selected ? colors.accent : 'transparent',
                           borderColor: selected ? colors.accent : colors.borderStrong,
                         },
                       ]}
                     >
-                      {selected ? <Check size={13} color="#FFFFFF" strokeWidth={3} /> : null}
+                      {selected ? <Check size={14} color="#FFFFFF" /> : null}
                     </View>
                   </Pressable>
                 );
               })}
             </View>
+          )}
 
-            {unavailableAccounts.length > 0 ? (
-              <View style={{ gap: 8, marginTop: 6 }}>
-                <Text style={[typography.micro, { color: colors.textMuted }]}>
-                  {pt ? 'INDISPONÍVEIS PARA PUBLICAÇÃO' : 'UNAVAILABLE DESTINATIONS'}
-                </Text>
-                {unavailableAccounts.map((acc) => {
-                  const meta = PLATFORM_META[acc.platform];
-                  return (
-                    <View key={acc.id} style={[styles.destCard, { backgroundColor: colors.surfaceSubtle, opacity: 0.7 }]}>
-                      <View style={[styles.platBadgeSm, { backgroundColor: meta.accentColor }]}>
-                        <Text style={styles.platMarkSm}>{PLATFORM_MARKS[acc.platform]}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-                          {acc.account_name ?? acc.external_account_id}
-                        </Text>
-                        <Text style={[typography.micro, { color: colors.danger }]}>
-                          {acc.last_error || t.accounts.statuses[acc.connection_status]}
-                        </Text>
-                      </View>
-                      <AlertCircle size={16} color={colors.warning} />
-                    </View>
-                  );
-                })}
-              </View>
-            ) : null}
-          </Card>
-
-          <Card style={{ gap: 12 }}>
-            <View style={{ gap: 6 }}>
-              <Text style={[typography.label, { color: colors.textSecondary }]}>
+          {unavailableAccounts.length > 0 ? (
+            <Card style={{ gap: 6 }}>
+              <Text style={[typography.caption, { color: colors.textMuted }]}>
                 {pickLang(language, {
-                  pt: 'Quando publicar? (1 toque)',
-                  en: 'When to publish? (1 tap)',
-                  fr: 'Quand publier ? (1 clic)',
-                  es: '¿Cuándo publicar? (1 toque)',
+                  pt: `${unavailableAccounts.length} conta(s) precisa(m) de permissões de publicação.`,
+                  en: `${unavailableAccounts.length} account(s) need publishing permissions.`,
+                  fr: `${unavailableAccounts.length} compte(s) nécessitent des permissions.`,
+                  es: `${unavailableAccounts.length} cuenta(s) necesitan permisos.`,
                 })}
               </Text>
-              <View style={styles.chipWrap}>
-                <Chip
-                  label={pickLang(language, { pt: 'Publicar agora', en: 'Publish now', fr: 'Maintenant', es: 'Ahora' })}
-                  selected={!scheduledAt.trim()}
-                  onPress={() => setScheduledAt('')}
-                />
-                {buildSmartSchedulePresets(language).map((preset) => (
-                  <Chip
-                    key={preset.id}
-                    label={preset.label}
-                    selected={scheduledAt === preset.isoValue}
-                    onPress={() => setScheduledAt(preset.isoValue)}
-                  />
-                ))}
-              </View>
-            </View>
-            {scheduledAt.trim() !== '' ? (
-              <Input
-                label={t.editor.scheduleDate}
-                value={scheduledAt}
-                onChangeText={setScheduledAt}
-                placeholder="2026-12-30T14:00:00"
-              />
-            ) : null}
-            <Button
-              label={
-                scheduledAt.trim()
-                  ? pickLang(language, {
-                      pt: `Validar e agendar (${selectedAccountIds.length})`,
-                      en: `Validate & schedule (${selectedAccountIds.length})`,
-                      fr: `Valider et planifier (${selectedAccountIds.length})`,
-                      es: `Validar y programar (${selectedAccountIds.length})`,
-                    })
-                  : pickLang(language, {
-                      pt: `Validar e publicar agora (${selectedAccountIds.length})`,
-                      en: `Validate & publish now (${selectedAccountIds.length})`,
-                      fr: `Valider et publier (${selectedAccountIds.length})`,
-                      es: `Validar y publicar ahora (${selectedAccountIds.length})`,
-                    })
-              }
-              variant="spark"
-              icon={<ShieldCheck size={16} color="#FFFFFF" />}
-              disabled={selectedAccountIds.length === 0}
-              onPress={() => {
-                setView('validation');
-                validateMutation.mutate();
-              }}
-            />
-          </Card>
-        </View>
-      )}
+              <Pressable onPress={() => router.push('/(tabs)/accounts')}>
+                <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]}>
+                  {pickLang(language, { pt: 'Configurar contas →', en: 'Manage accounts →', fr: 'Gérer comptes →', es: 'Gestionar cuentas →' })}
+                </Text>
+              </Pressable>
+            </Card>
+          ) : null}
 
-      {/* VIEW 3: INTELLIGENT PER-DESTINATION MEDIA VALIDATION */}
-      {view === 'validation' && (
-        <View style={{ gap: 14 }}>
-          <View style={[styles.darkBanner, { backgroundColor: colors.navy }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={14} color="#C4BAFF" />
-              <Text style={styles.sparkLabel}>
-                {pt ? 'VALIDAÇÃO INTELIGENTE POR DESTINO' : 'INTELLIGENT PER-DESTINATION VALIDATION'}
-              </Text>
-            </View>
-            <Text style={[typography.h2, { color: '#FAF9F6', marginTop: 8 }]}>
-              {pt ? 'Verificação de formatos, proporções e permissões' : 'Aspect ratios, file sizes & permissions check'}
+          <Button
+            label={pickLang(language, {
+              pt: 'Continuar: Publicar ou Agendar →',
+              en: 'Continue: Publish or Schedule →',
+              fr: 'Continuer : Publier ou Planifier →',
+              es: 'Continuar: Publicar o Programar →',
+            })}
+            variant="spark"
+            disabled={selectedAccountIds.length === 0}
+            onPress={() => setStep(3)}
+          />
+        </View>
+      ) : null}
+
+      {/* ================================================================= */}
+      {/* PASSO 3 — PUBLICAR AGORA OU AGENDAR                               */}
+      {/* ================================================================= */}
+      {step === 3 ? (
+        <View style={{ gap: spacing.md, paddingBottom: 40 }}>
+          <View>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>
+              {pickLang(language, {
+                pt: 'Tudo pronto para publicar!',
+                en: 'Ready to publish!',
+                fr: 'Prêt à publier !',
+                es: '¡Listo para publicar!',
+              })}
+            </Text>
+            <Text style={[typography.body, { color: colors.textSecondary, marginTop: 4 }]}>
+              {pickLang(language, {
+                pt: 'Escolhe se queres publicar imediatamente ou agendar para o melhor horário.',
+                en: 'Choose whether to publish right now or schedule for later.',
+                fr: 'Publiez maintenant ou programmez pour plus tard.',
+                es: 'Elige publicar ahora mismo o programar para después.',
+              })}
             </Text>
           </View>
 
-          {validateMutation.isPending ? (
-            <StateView kind="loading" message={pt ? 'A validar cada destino...' : 'Validating each destination...'} />
-          ) : (
-            <View style={{ gap: 10 }}>
-              {validationResults.map((item) => {
-                const meta = PLATFORM_META[item.platform];
-                return (
-                  <Card key={item.social_account_id} style={{ gap: 8 }}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                        <View style={[styles.platBadgeSm, { backgroundColor: meta.accentColor }]}>
-                          <Text style={styles.platMarkSm}>{PLATFORM_MARKS[item.platform]}</Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-                            {item.account_name}
-                          </Text>
-                          <Text style={[typography.micro, { color: colors.textMuted }]}>{meta.label}</Text>
-                        </View>
-                      </View>
-                      <StatusBadge
-                        label={item.valid ? (pt ? 'PRONTO' : 'READY') : pt ? 'BLOQUEADO' : 'BLOCKED'}
-                        tone={item.valid ? 'success' : 'danger'}
-                      />
-                    </View>
-                    {item.errors.map((e, i) => (
-                      <Text key={i} style={[typography.caption, { color: colors.danger }]}>
-                        • {e}
-                      </Text>
-                    ))}
-                    {item.warnings.map((w, i) => (
-                      <Text key={i} style={[typography.caption, { color: colors.warning }]}>
-                        ⚠ {w}
-                      </Text>
-                    ))}
-                  </Card>
-                );
-              })}
-            </View>
-          )}
-
-          <Button
-            label={`${t.editor.publishNow} (${selectedAccountIds.length})`}
-            variant="spark"
-            icon={<Send size={15} color="#FFFFFF" />}
-            disabled={selectedAccountIds.length === 0}
-            loading={batchPublishMutation.isPending}
-            onPress={() => batchPublishMutation.mutate('now')}
-          />
-          {scheduledAt.trim() ? (
-            <Button
-              label={`${t.editor.schedule} (${selectedAccountIds.length})`}
-              variant="primary"
-              disabled={selectedAccountIds.length === 0}
-              loading={batchPublishMutation.isPending}
-              onPress={() => batchPublishMutation.mutate('schedule')}
-            />
-          ) : null}
-        </View>
-      )}
-
-      {/* VIEW 4: INDEPENDENT PER-DESTINATION PUBLICATION RESULTS & PARTIAL FAILURE RETRY */}
-      {view === 'results' && (
-        <View style={{ gap: 14 }}>
-          <Card style={{ gap: 10 }}>
+          <Card style={{ gap: 8 }}>
             <View style={styles.rowBetween}>
-              <Text style={[typography.h2, { color: colors.textPrimary }]}>
-                {pt ? 'Resultados por Destino' : 'Per-Destination Results'}
+              <Text style={[typography.caption, { color: colors.textMuted }]}>
+                {pt ? 'RESUMO' : 'SUMMARY'}
               </Text>
               <StatusBadge
-                label={
-                  displayedPublications.some((p) => p.status === 'failed') || (batchResults?.errors.length ?? 0) > 0
-                    ? pt
-                      ? 'SUCESSO PARCIAL'
-                      : 'PARTIAL SUCCESS'
-                    : pt
-                      ? 'EM PROCESSAMENTO'
-                      : 'DISPATCHED'
-                }
-                tone={
-                  displayedPublications.some((p) => p.status === 'failed') || (batchResults?.errors.length ?? 0) > 0
-                    ? 'warning'
-                    : 'success'
-                }
+                label={pickLang(language, {
+                  pt: `${selectedAccountIds.length} rede(s)`,
+                  en: `${selectedAccountIds.length} network(s)`,
+                  fr: `${selectedAccountIds.length} réseau(x)`,
+                  es: `${selectedAccountIds.length} red(es)`,
+                })}
+                tone="accent"
               />
             </View>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              {pt
-                ? 'Cada destino é processado com job, logs e idempotência independentes. Reenviar falhas nunca duplica publicações já confirmadas.'
-                : 'Each destination runs with independent jobs, logs, and idempotency. Retrying failed targets never duplicates succeeded posts.'}
+            <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
+              {title || (pt ? 'Sem título' : 'Untitled')}
             </Text>
+            {body ? (
+              <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={3}>
+                {body}
+              </Text>
+            ) : null}
           </Card>
 
-          {displayedPublications.map((pub) => {
+          {/* Option A: Publish Immediately */}
+          <Button
+            label={
+              batchPublishMutation.isPending && !scheduledAt
+                ? pickLang(language, { pt: 'A publicar...', en: 'Publishing...', fr: 'Publication...', es: 'Publicando...' })
+                : pickLang(language, {
+                    pt: `Publicar Agora em ${selectedAccountIds.length} rede(s)`,
+                    en: `Publish Now to ${selectedAccountIds.length} network(s)`,
+                    fr: `Publier maintenant (${selectedAccountIds.length})`,
+                    es: `Publicar ahora en ${selectedAccountIds.length} red(es)`,
+                  })
+            }
+            variant="spark"
+            icon={<Send size={16} color="#FFFFFF" />}
+            loading={batchPublishMutation.isPending && !scheduledAt}
+            onPress={() => {
+              setScheduledAt('');
+              batchPublishMutation.mutate('now');
+            }}
+          />
+
+          {/* Option B: Schedule for Later with 1-Tap Presets */}
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <CalendarClock size={16} color={colors.accent} />
+              <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                {pickLang(language, { pt: 'Ou agendar para depois', en: 'Or schedule for later', fr: 'Ou programmer', es: 'O programar para después' })}
+              </Text>
+            </View>
+            <View style={styles.chipWrap}>
+              {schedulePresets.map((preset) => (
+                <Chip
+                  key={preset.isoValue}
+                  label={preset.label}
+                  selected={scheduledAt === preset.isoValue}
+                  onPress={() => setScheduledAt(preset.isoValue)}
+                />
+              ))}
+            </View>
+            <Button
+              variant="secondary"
+              label={pickLang(language, { pt: 'Confirmar Agendamento', en: 'Confirm Schedule', fr: 'Confirmer', es: 'Confirmar programación' })}
+              icon={<Clock size={15} color={colors.textPrimary} />}
+              disabled={!scheduledAt}
+              loading={batchPublishMutation.isPending && Boolean(scheduledAt)}
+              onPress={() => batchPublishMutation.mutate('schedule')}
+            />
+          </Card>
+        </View>
+      ) : null}
+
+      {/* ================================================================= */}
+      {/* PASSO 4 — RESULTADO POR REDE                                      */}
+      {/* ================================================================= */}
+      {step === 4 ? (
+        <View style={{ gap: spacing.md, paddingBottom: 40 }}>
+          <View style={[styles.resultHero, { backgroundColor: colors.navy }]}>
+            <Sparkles size={20} color="#C4BAFF" />
+            <Text style={[typography.h2, { color: '#FFFFFF', marginTop: 8 }]}>
+              {batchResults?.errors.length
+                ? pickLang(language, { pt: 'Publicação parcialmente enviada', en: 'Partially sent', fr: 'Partiellement envoyé', es: 'Parcialmente enviado' })
+                : pickLang(language, { pt: 'Publicação enviada com sucesso!', en: 'Post sent successfully!', fr: 'Publication envoyée !', es: '¡Publicación enviada!' })}
+            </Text>
+            <Text style={[typography.caption, { color: 'rgba(255,255,255,0.75)', marginTop: 4 }]}>
+              {pickLang(language, {
+                pt: 'Acompanha o estado de cada destino abaixo ou na aba Publicações.',
+                en: 'Track each destination status below or in the Publications tab.',
+                fr: 'Suivez chaque destination ci-dessous.',
+                es: 'Sigue el estado de cada destino abajo.',
+              })}
+            </Text>
+          </View>
+
+          {(batchResults?.created ?? []).map((pub) => {
             const meta = PLATFORM_META[pub.platform];
-            const isPub = pub.status === 'published';
             const isFailed = pub.status === 'failed';
             return (
-              <Card key={pub.id} style={{ gap: 10 }}>
+              <Card key={pub.id} style={{ gap: 8 }}>
                 <View style={styles.rowBetween}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                    {isPub ? (
-                      <CheckCircle2 size={20} color={colors.success} />
-                    ) : isFailed ? (
-                      <XCircle size={20} color={colors.danger} />
-                    ) : (
-                      <Clock size={20} color={colors.accent} />
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-                        {pub.account?.account_name ?? meta.label}
-                      </Text>
-                      <Text style={[typography.micro, { color: colors.textSecondary }]}>{meta.label}</Text>
-                    </View>
-                  </View>
+                  <Text style={[typography.h3, { color: colors.textPrimary }]}>{meta.label}</Text>
                   <StatusBadge
                     label={pub.status}
-                    tone={isPub ? 'success' : isFailed ? 'danger' : 'accent'}
+                    tone={pub.status === 'published' ? 'success' : isFailed ? 'danger' : 'info'}
                   />
                 </View>
-
-                {pub.external_post_id ? (
-                  <Text style={[typography.micro, { color: colors.success }]}>
-                    ID oficial: {pub.external_post_id}
-                  </Text>
-                ) : null}
-
                 {pub.last_error ? (
                   <Text style={[typography.caption, { color: colors.danger }]}>{pub.last_error}</Text>
                 ) : null}
-
                 {isFailed ? (
                   <Button
-                    label={pt ? 'Tentar apenas este destino novamente' : 'Retry only this destination'}
-                    variant="secondary"
                     size="sm"
+                    variant="secondary"
+                    label={pt ? 'Tentar novamente' : 'Retry'}
                     icon={<RefreshCw size={14} color={colors.textPrimary} />}
                     loading={retrySingleMutation.isPending}
                     onPress={() => retrySingleMutation.mutate(pub.id)}
@@ -918,23 +799,36 @@ export default function ContentEditorScreen() {
           })}
 
           {(batchResults?.errors ?? []).map((err, idx) => (
-            <Card key={idx} style={{ gap: 6, borderColor: colors.danger, borderWidth: 1 }}>
-              <View style={styles.rowBetween}>
-                <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                  {err.account_name || PLATFORM_META[err.platform].label}
-                </Text>
-                <StatusBadge label={pt ? 'REJEITADO' : 'REJECTED'} tone="danger" />
-              </View>
+            <Card key={idx} style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1 }}>
+              <Text style={[typography.h3, { color: colors.danger }]}>
+                {err.account_name || PLATFORM_META[err.platform].label}
+              </Text>
               <Text style={[typography.caption, { color: colors.danger }]}>{err.message}</Text>
             </Card>
           ))}
+
+          <Button
+            label={pickLang(language, { pt: 'Ver as minhas publicações', en: 'View my publications', fr: 'Voir mes publications', es: 'Ver mis publicaciones' })}
+            onPress={() => router.replace('/(tabs)/calendar')}
+          />
         </View>
-      )}
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.card,
+  },
+  progressTrack: { height: 5, borderRadius: 3, overflow: 'hidden', marginTop: 6 },
+  progressFill: { height: 5, borderRadius: 3 },
   previewPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -943,27 +837,23 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: radius.full,
   },
-  segmentBar: {
+  stepPillBar: { flexDirection: 'row', borderRadius: radius.md, padding: 4, gap: 4 },
+  stepPill: { flex: 1, paddingVertical: 8, borderRadius: radius.sm, alignItems: 'center' },
+  banner: {
     flexDirection: 'row',
-    padding: 4,
-    borderRadius: radius.full,
-    marginBottom: spacing.sm,
-  },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: radius.full,
     alignItems: 'center',
+    gap: 8,
+    padding: spacing.md,
+    borderRadius: radius.md,
   },
   heroMedia: {
-    width: '100%',
-    height: 184,
-    borderRadius: radius.lg,
+    height: 200,
+    borderRadius: radius.xl,
     overflow: 'hidden',
     position: 'relative',
-    ...shadows.card,
   },
   fillImg: { width: '100%', height: '100%' },
+  mediaPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   regenBtn: {
     position: 'absolute',
     right: 12,
@@ -972,48 +862,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: 'rgba(18,18,22,0.78)',
-    paddingHorizontal: 13,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: radius.full,
   },
-  regenText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  destCard: {
+  regenText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  accountOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 13,
-    borderRadius: radius.md,
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
   },
-  platBadgeSm: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+  platTile: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  platMarkSm: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '800',
-  },
-  checkDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  platMark: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  darkBanner: {
-    borderRadius: 24,
-    padding: 20,
-  },
-  sparkLabel: {
-    color: '#D5CEFF',
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  resultHero: { padding: spacing.lg, borderRadius: radius.xl },
 });

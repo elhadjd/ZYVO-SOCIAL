@@ -649,6 +649,16 @@ export class ZyvoSocialApiClient {
     return `${this.baseUrl}/api/v1/social/assets/${assetId}/file`;
   }
 
+  getAssetThumbUrl(assetId: number): string {
+    return `${this.baseUrl}/api/v1/social/assets/${assetId}/file?thumb=1`;
+  }
+
+  deleteAsset(assetId: number): Promise<{ message: string }> {
+    return this.request<{ message: string }>(`/assets/${assetId}`, {
+      method: 'DELETE',
+    });
+  }
+
   // Social Accounts
   getAccounts(): Promise<SocialAccountsResponse> {
     return this.request<SocialAccountsResponse>('/accounts');

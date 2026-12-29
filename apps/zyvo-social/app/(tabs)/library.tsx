@@ -4,12 +4,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Check,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
   Crop,
-  Layers,
-  Plus,
+  Film,
+  Image as ImageIcon,
+  Play,
   Sparkles,
-  Star,
+  Trash2,
   Upload,
   Wand2,
 } from 'lucide-react-native';
@@ -21,14 +24,9 @@ import { Button, Card, Chip, Input, PageHeader, Screen, StateView, StatusBadge }
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
+import { pickLang } from '../../src/utils/formatters';
 
-const DEMO_THUMBS = [
-  require('../../assets/demo/espresso.jpg'),
-  require('../../assets/demo/coldbrew.jpg'),
-  require('../../assets/demo/welcome_studio.jpg'),
-];
-
-type LibraryTab = 'media' | 'analysis' | 'carousel' | 'contents';
+type LibraryTab = 'media' | 'contents';
 
 const POLICY_LABELS: Record<AssetAutopilotPolicy, { pt: string; en: string; tone: 'success' | 'info' | 'warning' | 'neutral' }> = {
   approved_auto: { pt: 'Auto IA', en: 'Auto AI', tone: 'success' },
@@ -45,14 +43,14 @@ export default function SmartMediaLibraryScreen() {
   const { colors, isDark } = useTheme();
   const pt = language === 'pt';
 
-  const [tab, setTab] = useState<LibraryTab>(
-    params.tab === 'analysis' || params.tab === 'carousel' || params.tab === 'contents' ? params.tab : 'media'
-  );
+  const [tab, setTab] = useState<LibraryTab>(params.tab === 'contents' ? 'contents' : 'media');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'image' | 'video'>('all');
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
-  const [carouselAssetIds, setCarouselAssetIds] = useState<number[]>([]);
+  const [showAdvancedAsset, setShowAdvancedAsset] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'asset' | 'content'; id: number; name: string } | null>(null);
+  const [failedThumbs, setFailedThumbs] = useState<Record<number, boolean>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,7 +59,7 @@ export default function SmartMediaLibraryScreen() {
   }, [search]);
 
   useEffect(() => {
-    if (params.tab === 'media' || params.tab === 'analysis' || params.tab === 'carousel' || params.tab === 'contents') {
+    if (params.tab === 'media' || params.tab === 'contents') {
       setTab(params.tab);
     }
   }, [params.tab]);
@@ -69,7 +67,7 @@ export default function SmartMediaLibraryScreen() {
   const assetsQuery = useQuery({
     queryKey: ['social-assets'],
     queryFn: () => apiClient.listAssets(),
-    enabled: tab !== 'contents',
+    enabled: tab === 'media',
   });
 
   const contentsQuery = useQuery({
@@ -100,8 +98,73 @@ export default function SmartMediaLibraryScreen() {
     },
     onSuccess: (res) => {
       if (!res) return;
-      setFeedback(pt ? `${res.length} ficheiro(s) carregado(s) e analisado(s) pela IA.` : `${res.length} file(s) uploaded and analyzed by AI.`);
+      setFeedback(
+        pickLang(language, {
+          pt: `${res.length} ficheiro(s) carregado(s) na biblioteca.`,
+          en: `${res.length} file(s) uploaded to your library.`,
+          fr: `${res.length} fichier(s) importé(s).`,
+          es: `${res.length} archivo(s) subido(s).`,
+        })
+      );
       void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
+    },
+    onError: (err) => setFeedback((err as Error).message),
+  });
+
+  const deleteAssetMutation = useMutation({
+    mutationFn: (id: number) => apiClient.deleteAsset(id),
+    onSuccess: (_res, id) => {
+      if (selectedAssetId === id) setSelectedAssetId(null);
+      setConfirmDelete(null);
+      setFeedback(
+        pickLang(language, {
+          pt: 'Média eliminada com sucesso.',
+          en: 'Media deleted successfully.',
+          fr: 'Média supprimé avec succès.',
+          es: 'Archivo eliminado con éxito.',
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
+    },
+    onError: (err) => setFeedback((err as Error).message),
+  });
+
+  const deleteContentMutation = useMutation({
+    mutationFn: (id: number) => apiClient.deleteContent(id),
+    onSuccess: () => {
+      setConfirmDelete(null);
+      setFeedback(
+        pickLang(language, {
+          pt: 'Publicação eliminada com sucesso.',
+          en: 'Post deleted successfully.',
+          fr: 'Publication supprimée avec succès.',
+          es: 'Publicación eliminada con éxito.',
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    },
+    onError: (err) => setFeedback((err as Error).message),
+  });
+
+  const startPostFromAssetMutation = useMutation({
+    mutationFn: async (asset: SmartMediaAsset) => {
+      const cleanName = (asset.original_filename || 'Nova publicação').replace(/\.[^.]+$/, '');
+      const created = await apiClient.createContent({
+        title: cleanName,
+        body: asset.ai_analysis?.summary || '',
+        platform: 'multi',
+        content_format: asset.asset_type === 'video' ? 'reel' : 'post',
+        language,
+        status: 'draft',
+        asset_ids: [asset.id],
+      });
+      return created.data;
+    },
+    onSuccess: (content) => {
+      setSelectedAssetId(null);
+      void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+      router.push({ pathname: '/editor', params: { id: String(content.id) } });
     },
     onError: (err) => setFeedback((err as Error).message),
   });
@@ -110,7 +173,7 @@ export default function SmartMediaLibraryScreen() {
     mutationFn: ({ id, policy }: { id: number; policy: AssetAutopilotPolicy }) =>
       apiClient.updateAssetMetadata(id, { autopilot_policy: policy }),
     onSuccess: () => {
-      setFeedback(pt ? 'Política de Autopilot atualizada.' : 'Autopilot policy updated.');
+      setFeedback(pt ? 'Preferência do Autopilot atualizada.' : 'Autopilot preference updated.');
       void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
     },
   });
@@ -119,7 +182,7 @@ export default function SmartMediaLibraryScreen() {
     mutationFn: ({ id, preset }: { id: number; preset: '1:1' | '4:5' | '9:16' | '1.91:1' }) =>
       apiClient.adaptImageAsset(id, preset),
     onSuccess: (_res, vars) => {
-      setFeedback(pt ? `Versão ${vars.preset} gerada e guardada na biblioteca privada.` : `${vars.preset} version saved to private library.`);
+      setFeedback(pt ? `Versão ${vars.preset} guardada na biblioteca.` : `${vars.preset} version saved.`);
       void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
     },
   });
@@ -131,40 +194,237 @@ export default function SmartMediaLibraryScreen() {
       (a.original_filename || '').toLowerCase().includes(search.trim().toLowerCase()) ||
       (a.category || '').toLowerCase().includes(search.trim().toLowerCase());
     if (!matchSearch) return false;
-    if (categoryFilter === 'all') return true;
-    if (categoryFilter === 'favorites') return Boolean(a.is_favorite);
-    if (categoryFilter === 'video') return a.asset_type === 'video';
-    return a.category === categoryFilter;
+    if (typeFilter === 'image') return a.asset_type === 'image';
+    if (typeFilter === 'video') return a.asset_type === 'video';
+    return true;
   });
 
-  const activeAsset =
-    assets.find((a) => a.id === selectedAssetId) ??
-    assets[0] ??
-    null;
+  const activeAsset = selectedAssetId ? assets.find((a) => a.id === selectedAssetId) ?? null : null;
 
-  const toggleCarouselAsset = (id: number) => {
-    setCarouselAssetIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+  const thumbSource = (assetId: number) =>
+    token
+      ? { uri: apiClient.getAssetThumbUrl(assetId), headers: { Authorization: `Bearer ${token}` } }
+      : undefined;
+
+  // GUIDED ASSET DETAIL VIEW (when user taps a photo or video in Library)
+  if (activeAsset) {
+    const isVideo = activeAsset.asset_type === 'video';
+    const thumbFailed = Boolean(failedThumbs[activeAsset.id]);
+
+    return (
+      <Screen>
+        <View style={styles.detailHeader}>
+          <Pressable
+            onPress={() => {
+              setSelectedAssetId(null);
+              setShowAdvancedAsset(false);
+              setConfirmDelete(null);
+            }}
+            style={[styles.backBtn, { backgroundColor: colors.surface }]}
+          >
+            <ArrowLeft size={18} color={colors.textPrimary} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
+              {activeAsset.original_filename || `Média #${activeAsset.id}`}
+            </Text>
+            <Text style={[typography.caption, { color: colors.textMuted }]}>
+              {isVideo
+                ? pickLang(language, { pt: 'Vídeo · Pronto para editar ou publicar', en: 'Video · Ready to edit or publish', fr: 'Vidéo · Prête à publier', es: 'Video · Listo para publicar' })
+                : pickLang(language, { pt: 'Fotografia · Pronta para publicar', en: 'Photo · Ready to publish', fr: 'Photo · Prête à publier', es: 'Foto · Lista para publicar' })}
+            </Text>
+          </View>
+          <StatusBadge label={isVideo ? 'VÍDEO' : 'FOTO'} tone="accent" />
+        </View>
+
+        {confirmDelete && confirmDelete.kind === 'asset' && confirmDelete.id === activeAsset.id ? (
+          <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1, gap: 10 }}>
+            <Text style={[typography.caption, { color: colors.danger, fontWeight: '700' }]}>
+              {pickLang(language, {
+                pt: `Eliminar "${confirmDelete.name}" permanentemente?`,
+                en: `Permanently delete "${confirmDelete.name}"?`,
+                fr: `Supprimer définitivement « ${confirmDelete.name} » ?`,
+                es: `¿Eliminar "${confirmDelete.name}" permanentemente?`,
+              })}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  size="sm"
+                  label={pickLang(language, { pt: 'Sim, eliminar', en: 'Yes, delete', fr: 'Supprimer', es: 'Sí, eliminar' })}
+                  loading={deleteAssetMutation.isPending}
+                  onPress={() => deleteAssetMutation.mutate(activeAsset.id)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  label={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+                  onPress={() => setConfirmDelete(null)}
+                />
+              </View>
+            </View>
+          </Card>
+        ) : null}
+
+        {/* Fast Preview */}
+        <View style={[styles.detailMediaBox, { backgroundColor: colors.navy }]}>
+          {!thumbFailed && thumbSource(activeAsset.id) ? (
+            <Image
+              source={thumbSource(activeAsset.id)}
+              style={styles.detailHeroImg}
+              resizeMode="cover"
+              onError={() => setFailedThumbs((prev) => ({ ...prev, [activeAsset.id]: true }))}
+            />
+          ) : (
+            <View style={styles.placeholderBox}>
+              {isVideo ? <Film size={36} color="#FFFFFF" /> : <ImageIcon size={36} color="#FFFFFF" />}
+              <Text style={[typography.caption, { color: 'rgba(255,255,255,0.8)', marginTop: 8 }]}>
+                {isVideo ? 'Vídeo MP4 / MOV' : 'Imagem'}
+              </Text>
+            </View>
+          )}
+          {isVideo ? (
+            <View style={styles.videoPlayOverlay}>
+              <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
+            </View>
+          ) : null}
+        </View>
+
+        {/* Clear Step-by-Step Action Card */}
+        <Card style={{ gap: 12 }}>
+          <Text style={[typography.h3, { color: colors.textPrimary }]}>
+            {pickLang(language, {
+              pt: 'O que pretende fazer com este ficheiro?',
+              en: 'What would you like to do with this file?',
+              fr: 'Que souhaitez-vous faire avec ce fichier ?',
+              es: '¿Qué quieres hacer con este archivo?',
+            })}
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            {pickLang(language, {
+              pt: 'Passo 1: Este ficheiro fica logo anexado. Passo 2: A IA escreve o texto. Passo 3: Escolhe as redes e publica.',
+              en: 'Step 1: This file is attached automatically. Step 2: AI writes the caption. Step 3: Pick networks and publish.',
+              fr: "Étape 1 : Fichier attaché. Étape 2 : L'IA rédige le texte. Étape 3 : Choisissez vos réseaux et publiez.",
+              es: 'Paso 1: Archivo adjunto. Paso 2: La IA escribe el texto. Paso 3: Elige redes y publica.',
+            })}
+          </Text>
+
+          <Button
+            label={
+              startPostFromAssetMutation.isPending
+                ? pickLang(language, { pt: 'A preparar publicação...', en: 'Preparing post...', fr: 'Préparation...', es: 'Preparando...' })
+                : pickLang(language, {
+                    pt: isVideo ? 'Publicar este vídeo (3 passos)' : 'Publicar esta foto (3 passos)',
+                    en: isVideo ? 'Publish this video (3 steps)' : 'Publish this photo (3 steps)',
+                    fr: isVideo ? 'Publier cette vidéo (3 étapes)' : 'Publier cette photo (3 étapes)',
+                    es: isVideo ? 'Publicar este video (3 pasos)' : 'Publicar esta foto (3 pasos)',
+                  })
+            }
+            variant="spark"
+            icon={<Wand2 size={16} color="#FFFFFF" />}
+            loading={startPostFromAssetMutation.isPending}
+            onPress={() => startPostFromAssetMutation.mutate(activeAsset)}
+          />
+
+          {isVideo ? (
+            <Button
+              variant="secondary"
+              label={pickLang(language, { pt: 'Editar vídeo com IA (cortes e legendas)', en: 'Edit video with AI (cuts & subtitles)', fr: "Monter la vidéo avec l'IA", es: 'Editar video con IA' })}
+              icon={<Sparkles size={15} color={colors.accent} />}
+              onPress={() => router.push('/video-studio')}
+            />
+          ) : null}
+
+          <Button
+            variant="secondary"
+            label={pickLang(language, { pt: 'Eliminar da biblioteca', en: 'Delete from library', fr: 'Supprimer', es: 'Eliminar de la biblioteca' })}
+            icon={<Trash2 size={15} color={colors.danger} />}
+            onPress={() =>
+              setConfirmDelete({
+                kind: 'asset',
+                id: activeAsset.id,
+                name: activeAsset.original_filename || `Média #${activeAsset.id}`,
+              })
+            }
+          />
+        </Card>
+
+        {/* Collapsible Advanced Options (Hidden by default to keep it simple) */}
+        <Pressable
+          onPress={() => setShowAdvancedAsset((v) => !v)}
+          style={[styles.advancedToggle, { backgroundColor: colors.surfaceSubtle }]}
+        >
+          <Text style={[typography.caption, { color: colors.textSecondary, fontWeight: '600' }]}>
+            {pickLang(language, {
+              pt: 'Opções avançadas (Autopilot e recorte)',
+              en: 'Advanced options (Autopilot & crop)',
+              fr: 'Options avancées',
+              es: 'Opciones avanzadas',
+            })}
+          </Text>
+          {showAdvancedAsset ? (
+            <ChevronUp size={16} color={colors.textMuted} />
+          ) : (
+            <ChevronDown size={16} color={colors.textMuted} />
+          )}
+        </Pressable>
+
+        {showAdvancedAsset ? (
+          <Card style={{ gap: 12 }}>
+            <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
+              {pt ? 'Uso no Autopilot' : 'Autopilot Usage'}
+            </Text>
+            <View style={styles.chipWrap}>
+              {(Object.keys(POLICY_LABELS) as AssetAutopilotPolicy[]).map((pol) => (
+                <Chip
+                  key={pol}
+                  label={pt ? POLICY_LABELS[pol].pt : POLICY_LABELS[pol].en}
+                  selected={(activeAsset.autopilot_policy ?? 'manual_approval') === pol}
+                  onPress={() => policyMutation.mutate({ id: activeAsset.id, policy: pol })}
+                />
+              ))}
+            </View>
+
+            {!isVideo ? (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                  <Crop size={14} color={colors.accent} />
+                  <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
+                    {pt ? 'Criar versão recortada' : 'Create cropped version'}
+                  </Text>
+                </View>
+                <View style={styles.chipWrap}>
+                  {(['1:1', '4:5', '9:16', '1.91:1'] as const).map((preset) => (
+                    <Chip
+                      key={preset}
+                      label={preset}
+                      onPress={() => adaptMutation.mutate({ id: activeAsset.id, preset })}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+          </Card>
+        ) : null}
+      </Screen>
     );
-  };
-
-  const resolveThumb = (asset: SmartMediaAsset, idx: number) =>
-    token && asset.id
-      ? { uri: apiClient.getAssetFileUrl(asset.id), headers: { Authorization: `Bearer ${token}` } }
-      : DEMO_THUMBS[idx % DEMO_THUMBS.length];
+  }
 
   return (
     <Screen>
       <PageHeader
-        title={pt ? 'Biblioteca Inteligente' : 'Smart Media Library'}
-        subtitle={
-          pt
-            ? `${assets.length} recursos privados · Organizados pela IA`
-            : `${assets.length} private assets · AI-organized`
-        }
+        title={pickLang(language, { pt: 'Biblioteca', en: 'Library', fr: 'Bibliothèque', es: 'Biblioteca' })}
+        subtitle={pickLang(language, {
+          pt: 'Toca numa foto ou vídeo para publicar em 3 passos',
+          en: 'Tap any photo or video to publish in 3 steps',
+          fr: 'Touchez une photo ou vidéo pour publier en 3 étapes',
+          es: 'Toca una foto o video para publicar en 3 pasos',
+        })}
         right={
           <Button
-            label={pt ? 'Carregar' : 'Upload'}
+            label={pickLang(language, { pt: 'Carregar', en: 'Upload', fr: 'Importer', es: 'Subir' })}
             size="sm"
             variant="spark"
             icon={<Upload size={14} color="#FFFFFF" />}
@@ -174,26 +434,27 @@ export default function SmartMediaLibraryScreen() {
         }
       />
 
-      {/* 4-Tab Hub Switcher */}
+      {/* Clean 2-Tab Switcher: Media vs Posts */}
       <View style={[styles.segmentBar, { backgroundColor: colors.surfaceSubtle }]}>
         {(
           [
-            ['media', pt ? 'Média' : 'Media'],
-            ['analysis', pt ? 'Análise IA' : 'AI Info'],
-            ['carousel', pt ? 'Carrossel' : 'Carousel'],
-            ['contents', pt ? 'Posts' : 'Posts'],
+            ['media', pickLang(language, { pt: `Fotos e Vídeos (${assets.length})`, en: `Photos & Videos (${assets.length})`, fr: `Médias (${assets.length})`, es: `Fotos y Videos (${assets.length})` })],
+            ['contents', pickLang(language, { pt: 'Publicações', en: 'Posts', fr: 'Publications', es: 'Publicaciones' })],
           ] as Array<[LibraryTab, string]>
         ).map(([key, label]) => {
           const active = tab === key;
           return (
             <Pressable
               key={key}
-              onPress={() => setTab(key)}
+              onPress={() => {
+                setConfirmDelete(null);
+                setTab(key);
+              }}
               style={[styles.segmentItem, active && { backgroundColor: isDark ? colors.surfaceElevated : colors.surface }]}
             >
               <Text
                 style={[
-                  typography.micro,
+                  typography.caption,
                   { color: active ? colors.textPrimary : colors.textSecondary, fontWeight: active ? '700' : '600' },
                 ]}
               >
@@ -210,11 +471,45 @@ export default function SmartMediaLibraryScreen() {
         </Card>
       ) : null}
 
-      {/* TAB 1: SMART MEDIA LIBRARY GRID */}
+      {confirmDelete ? (
+        <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1, gap: 10 }}>
+          <Text style={[typography.caption, { color: colors.danger, fontWeight: '700' }]}>
+            {pickLang(language, {
+              pt: `Eliminar "${confirmDelete.name}" permanentemente?`,
+              en: `Permanently delete "${confirmDelete.name}"?`,
+              fr: `Supprimer définitivement « ${confirmDelete.name} » ?`,
+              es: `¿Eliminar "${confirmDelete.name}" permanentemente?`,
+            })}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button
+                size="sm"
+                label={pickLang(language, { pt: 'Sim, eliminar', en: 'Yes, delete', fr: 'Supprimer', es: 'Sí, eliminar' })}
+                loading={deleteAssetMutation.isPending || deleteContentMutation.isPending}
+                onPress={() => {
+                  if (confirmDelete.kind === 'asset') deleteAssetMutation.mutate(confirmDelete.id);
+                  else deleteContentMutation.mutate(confirmDelete.id);
+                }}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                size="sm"
+                variant="secondary"
+                label={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+                onPress={() => setConfirmDelete(null)}
+              />
+            </View>
+          </View>
+        </Card>
+      ) : null}
+
+      {/* TAB 1: FAST MEDIA GRID (Cached ~20KB Thumbnails + Direct Delete) */}
       {tab === 'media' && (
         <View style={{ gap: 14, paddingBottom: 92 }}>
           <Input
-            placeholder={pt ? 'Pesquisar ficheiros, tags ou categorias...' : 'Search files, tags, or categories...'}
+            placeholder={pickLang(language, { pt: 'Pesquisar ficheiros...', en: 'Search files...', fr: 'Rechercher...', es: 'Buscar archivos...' })}
             value={search}
             onChangeText={setSearch}
           />
@@ -222,53 +517,89 @@ export default function SmartMediaLibraryScreen() {
           <View style={styles.chipWrap}>
             {(
               [
-                ['all', pt ? 'Todos' : 'All'],
-                ['product', pt ? 'Produtos' : 'Products'],
-                ['promo', pt ? 'Promoções' : 'Promos'],
-                ['video', pt ? 'Vídeos' : 'Videos'],
-                ['favorites', pt ? 'Favoritos' : 'Favorites'],
-              ] as Array<[string, string]>
+                ['all', pickLang(language, { pt: 'Todos', en: 'All', fr: 'Tous', es: 'Todos' })],
+                ['image', pickLang(language, { pt: 'Fotos', en: 'Photos', fr: 'Photos', es: 'Fotos' })],
+                ['video', pickLang(language, { pt: 'Vídeos', en: 'Videos', fr: 'Vidéos', es: 'Videos' })],
+              ] as Array<['all' | 'image' | 'video', string]>
             ).map(([k, lbl]) => (
-              <Chip key={k} label={lbl} selected={categoryFilter === k} onPress={() => setCategoryFilter(k)} />
+              <Chip key={k} label={lbl} selected={typeFilter === k} onPress={() => setTypeFilter(k)} />
             ))}
           </View>
 
           {assetsQuery.isLoading ? (
             <StateView kind="loading" message={pt ? 'A carregar biblioteca...' : 'Loading library...'} />
+          ) : filteredAssets.length === 0 ? (
+            <StateView
+              kind="empty"
+              title={pickLang(language, { pt: 'Biblioteca vazia', en: 'Library is empty', fr: 'Bibliothèque vide', es: 'Biblioteca vacía' })}
+              message={pickLang(language, {
+                pt: 'Carregue fotos ou vídeos do seu negócio, ou use a IA para criar conteúdos sem fotos.',
+                en: 'Upload photos or videos of your business, or let AI create content without photos.',
+                fr: "Importez vos photos ou vidéos, ou laissez l'IA créer vos contenus.",
+                es: 'Sube fotos o videos de tu negocio, o deja que la IA cree contenido sin fotos.',
+              })}
+              actionLabel={pickLang(language, { pt: 'Carregar foto ou vídeo', en: 'Upload photo or video', fr: 'Importer média', es: 'Subir foto o video' })}
+              onAction={() => uploadMutation.mutate()}
+            />
           ) : (
             <View style={styles.mediaGrid}>
-              {filteredAssets.map((asset, idx) => {
-                const pol = POLICY_LABELS[asset.autopilot_policy ?? 'manual_approval'];
+              {filteredAssets.map((asset) => {
+                const isVideo = asset.asset_type === 'video';
+                const thumbFailed = Boolean(failedThumbs[asset.id]);
+
                 return (
                   <Pressable
                     key={asset.id}
                     onPress={() => {
+                      setConfirmDelete(null);
                       setSelectedAssetId(asset.id);
-                      setTab('analysis');
                     }}
                     style={[styles.mediaTile, { backgroundColor: colors.surface }, !isDark && shadows.card]}
                   >
-                    <View style={styles.tileThumbWrap}>
-                      <Image source={resolveThumb(asset, idx)} style={styles.tileImg} resizeMode="cover" />
-                      {asset.is_favorite ? (
-                        <View style={styles.favBadge}>
-                          <Star size={11} color="#FBBF24" fill="#FBBF24" />
+                    <View style={[styles.tileThumbWrap, { backgroundColor: colors.navy }]}>
+                      {!thumbFailed && thumbSource(asset.id) ? (
+                        <Image
+                          source={thumbSource(asset.id)}
+                          style={styles.tileImg}
+                          resizeMode="cover"
+                          onError={() => setFailedThumbs((prev) => ({ ...prev, [asset.id]: true }))}
+                        />
+                      ) : (
+                        <View style={styles.placeholderBox}>
+                          {isVideo ? <Film size={24} color="#FFFFFF" /> : <ImageIcon size={24} color="#FFFFFF" />}
+                        </View>
+                      )}
+
+                      {isVideo ? (
+                        <View style={styles.miniPlayBadge}>
+                          <Play size={11} color="#FFFFFF" fill="#FFFFFF" />
                         </View>
                       ) : null}
+
                       <View style={styles.typePill}>
-                        <Text style={styles.typePillText}>{asset.asset_type.toUpperCase()}</Text>
+                        <Text style={styles.typePillText}>{isVideo ? 'VÍDEO' : 'FOTO'}</Text>
                       </View>
+
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          setConfirmDelete({
+                            kind: 'asset',
+                            id: asset.id,
+                            name: asset.original_filename || `Média #${asset.id}`,
+                          });
+                        }}
+                        hitSlop={8}
+                        style={styles.deleteCornerBtn}
+                        accessibilityLabel="Delete media"
+                      >
+                        <Trash2 size={13} color="#FFFFFF" />
+                      </Pressable>
                     </View>
-                    <View style={{ padding: 10, gap: 5 }}>
-                      <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 13 }]} numberOfLines={1}>
-                        {asset.original_filename || `Asset #${asset.id}`}
+                    <View style={{ padding: 10 }}>
+                      <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '600' }]} numberOfLines={1}>
+                        {asset.original_filename || `Ficheiro #${asset.id}`}
                       </Text>
-                      <View style={styles.rowBetween}>
-                        <StatusBadge label={pt ? pol.pt : pol.en} tone={pol.tone} />
-                        <Text style={[typography.micro, { color: colors.textMuted }]}>
-                          {asset.usage_count ?? 0}/{asset.max_reuse_limit ?? 3}
-                        </Text>
-                      </View>
                     </View>
                   </Pressable>
                 );
@@ -278,215 +609,87 @@ export default function SmartMediaLibraryScreen() {
         </View>
       )}
 
-      {/* TAB 2: AI ASSET ANALYSIS, AUTOPILOT POLICY & GD IMAGE ADAPTATION */}
-      {tab === 'analysis' && activeAsset && (
-        <View style={{ gap: 14, paddingBottom: 92 }}>
-          <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <Image source={resolveThumb(activeAsset, 0)} style={styles.analysisHero} resizeMode="cover" />
-            <View style={{ padding: 16, gap: 10 }}>
-              <View style={styles.rowBetween}>
-                <Text style={[typography.h2, { color: colors.textPrimary, flex: 1 }]} numberOfLines={1}>
-                  {activeAsset.original_filename}
-                </Text>
-                <StatusBadge label="IA ANALISADO" tone="accent" />
-              </View>
-              <Text style={[typography.body, { color: colors.textSecondary }]}>
-                {activeAsset.ai_analysis?.summary ||
-                  (pt
-                    ? 'Fotografia de estúdio de produto de alta qualidade, pronta para campanhas Instagram, Facebook e Google.'
-                    : 'High-contrast studio product photography ready for Instagram, Facebook, and Google campaigns.')}
-              </Text>
+      {/* TAB 2: SAVED POSTS / CONTENTS (With Real Thumbnails + Direct Delete) */}
+      {tab === 'contents' && (
+        <View style={{ gap: 12, paddingBottom: 92 }}>
+          <Input
+            placeholder={pickLang(language, { pt: 'Pesquisar publicações...', en: 'Search posts...', fr: 'Rechercher...', es: 'Buscar publicaciones...' })}
+            value={search}
+            onChangeText={setSearch}
+          />
 
-              {/* Dominant Colors */}
-              <View style={styles.rowBetween}>
-                <Text style={[typography.micro, { color: colors.textMuted }]}>
-                  {pt ? 'CORES DOMINANTES' : 'DOMINANT COLORS'}
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {(activeAsset.ai_analysis?.dominant_colors ?? ['#C8B6A6', '#3A2618', '#121216']).map((hex) => (
-                    <View key={hex} style={[styles.colorDot, { backgroundColor: hex }]} />
-                  ))}
-                </View>
-              </View>
+          {contentsQuery.isLoading ? (
+            <StateView kind="loading" />
+          ) : (contentsQuery.data?.data ?? []).length === 0 ? (
+            <StateView
+              kind="empty"
+              title={pickLang(language, { pt: 'Sem publicações guardadas', en: 'No saved posts yet', fr: 'Aucune publication', es: 'Sin publicaciones' })}
+              message={pickLang(language, {
+                pt: 'Crie uma publicação com IA ou escolha uma foto na aba Fotos e Vídeos.',
+                en: 'Create a post with AI or pick a photo in the Photos & Videos tab.',
+                fr: "Créez un post avec l'IA ou choisissez une photo.",
+                es: 'Crea una publicación con IA o elige una foto.',
+              })}
+              actionLabel={pickLang(language, { pt: 'Criar publicação', en: 'Create post', fr: 'Créer un post', es: 'Crear publicación' })}
+              onAction={() => router.push('/(tabs)/studio')}
+            />
+          ) : (
+            (contentsQuery.data?.data ?? []).map((item) => {
+              const firstAsset = item.assets?.[0];
+              const thumbFailed = firstAsset ? Boolean(failedThumbs[firstAsset.id]) : true;
 
-              {/* Tags */}
-              {Array.isArray(activeAsset.tags) && activeAsset.tags.length > 0 ? (
-                <View style={styles.chipWrap}>
-                  {activeAsset.tags.map((tg) => (
-                    <StatusBadge key={tg} label={`#${tg}`} tone="neutral" />
-                  ))}
-                </View>
-              ) : null}
-
-              {/* Direct 1-Tap Workflow Initiation */}
-              <Button
-                label={
-                  activeAsset.asset_type === 'video'
-                    ? pt
-                      ? 'Editar vídeo com IA'
-                      : 'Edit video with AI'
-                    : pt
-                      ? 'Criar publicação com esta imagem'
-                      : 'Create post with this image'
-                }
-                variant="spark"
-                icon={<Wand2 size={15} color="#FFFFFF" />}
-                onPress={() => {
-                  if (activeAsset.asset_type === 'video') {
-                    router.push('/video-studio');
-                  } else {
-                    router.push({
-                      pathname: '/(tabs)/studio',
-                      params: {
-                        prompt: activeAsset.ai_analysis?.summary || `Criar publicação destacando ${activeAsset.original_filename || 'este produto'}`,
-                      },
-                    });
-                  }
-                }}
-              />
-            </View>
-          </Card>
-
-          {/* Autopilot Authorization Policy */}
-          <Card style={{ gap: 10 }}>
-            <Text style={[typography.h3, { color: colors.textPrimary }]}>
-              {pt ? 'Uso no Autopilot' : 'Autopilot Usage'}
-            </Text>
-            <View style={styles.chipWrap}>
-              {(Object.keys(POLICY_LABELS) as AssetAutopilotPolicy[]).map((pol) => (
-                <Chip
-                  key={pol}
-                  label={pt ? POLICY_LABELS[pol].pt : POLICY_LABELS[pol].en}
-                  selected={(activeAsset.autopilot_policy ?? 'manual_approval') === pol}
-                  onPress={() => policyMutation.mutate({ id: activeAsset.id, policy: pol })}
-                />
-              ))}
-            </View>
-          </Card>
-
-          {/* Aspect Ratio Adaptation Presets */}
-          <Card style={{ gap: 10 }}>
-            <View style={styles.rowBetween}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Crop size={16} color={colors.accent} />
-                <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                  {pt ? 'Ajustar Formato para Redes' : 'Adapt Social Aspect Ratio'}
-                </Text>
-              </View>
-              <StatusBadge label={pt ? 'AUTO' : 'AUTO'} tone="success" />
-            </View>
-            <View style={styles.chipWrap}>
-              {(['1:1', '4:5', '9:16', '1.91:1'] as const).map((preset) => (
-                <Chip
-                  key={preset}
-                  label={preset}
-                  onPress={() => adaptMutation.mutate({ id: activeAsset.id, preset })}
-                />
-              ))}
-            </View>
-          </Card>
-        </View>
-      )}
-
-      {/* TAB 3: MULTI-ASSET CAROUSEL BUILDER */}
-      {tab === 'carousel' && (
-        <View style={{ gap: 14, paddingBottom: 92 }}>
-          <View style={[styles.darkBanner, { backgroundColor: colors.navy }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Layers size={14} color="#C4BAFF" />
-              <Text style={styles.sparkLabel}>{pt ? 'CRIADOR DE CARROSSEL IA' : 'AI CAROUSEL BUILDER'}</Text>
-            </View>
-            <Text style={[typography.h2, { color: '#FAF9F6', marginTop: 8 }]}>
-              {pt ? 'Combina vários recursos numa sequência' : 'Combine multiple assets into a sequence'}
-            </Text>
-            <Text style={[typography.caption, { color: '#B8B7C2', marginTop: 4 }]}>
-              {pt
-                ? `${carouselAssetIds.length} slides selecionados · Compatível com Instagram, Facebook e TikTok.`
-                : `${carouselAssetIds.length} slides selected · Supported on Instagram, Facebook & TikTok.`}
-            </Text>
-          </View>
-
-          <View style={styles.mediaGrid}>
-            {assets.map((asset, idx) => {
-              const order = carouselAssetIds.indexOf(asset.id);
-              const selected = order !== -1;
               return (
                 <Pressable
-                  key={asset.id}
-                  onPress={() => toggleCarouselAsset(asset.id)}
-                  style={[
-                    styles.mediaTile,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: selected ? colors.accent : 'transparent',
-                      borderWidth: 2,
-                    },
-                  ]}
+                  key={item.id}
+                  onPress={() => router.push({ pathname: '/editor', params: { id: String(item.id) } })}
+                  style={[styles.postCard, { backgroundColor: colors.surface }, !isDark && shadows.card]}
                 >
-                  <View style={styles.tileThumbWrap}>
-                    <Image source={resolveThumb(asset, idx)} style={styles.tileImg} resizeMode="cover" />
-                    <View
-                      style={[
-                        styles.slideOrderBadge,
-                        { backgroundColor: selected ? colors.accent : 'rgba(18,18,22,0.55)' },
-                      ]}
-                    >
-                      {selected ? (
-                        <Text style={styles.slideOrderText}>{order + 1}</Text>
-                      ) : (
-                        <Plus size={12} color="#FFFFFF" />
-                      )}
-                    </View>
+                  <View style={[styles.postThumb, { backgroundColor: colors.surfaceSubtle }]}>
+                    {firstAsset && !thumbFailed && thumbSource(firstAsset.id) ? (
+                      <Image
+                        source={thumbSource(firstAsset.id)}
+                        style={styles.postThumbImg}
+                        resizeMode="cover"
+                        onError={() => setFailedThumbs((prev) => ({ ...prev, [firstAsset.id]: true }))}
+                      />
+                    ) : (
+                      <Sparkles size={20} color={colors.accent} />
+                    )}
                   </View>
-                  <View style={{ padding: 10 }}>
-                    <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 12.5 }]} numberOfLines={1}>
-                      {asset.original_filename}
+
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={styles.rowBetween}>
+                      <StatusBadge
+                        label={item.status}
+                        tone={item.status === 'published' ? 'success' : 'accent'}
+                      />
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          setConfirmDelete({
+                            kind: 'content',
+                            id: item.id,
+                            name: item.title || `Post #${item.id}`,
+                          });
+                        }}
+                        hitSlop={8}
+                        style={[styles.deletePostBtn, { backgroundColor: colors.dangerBg }]}
+                        accessibilityLabel="Delete post"
+                      >
+                        <Trash2 size={14} color={colors.danger} />
+                      </Pressable>
+                    </View>
+                    <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={2}>
+                      {item.body}
                     </Text>
                   </View>
                 </Pressable>
               );
-            })}
-          </View>
-
-          <Button
-            label={pt ? `Criar Carrossel com ${carouselAssetIds.length} slides` : `Create ${carouselAssetIds.length}-Slide Carousel`}
-            variant="spark"
-            icon={<Wand2 size={16} color="#FFFFFF" />}
-            disabled={carouselAssetIds.length < 2}
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/studio',
-                params: { prompt: pt ? `Criar carrossel promocional de ${carouselAssetIds.length} slides com os recursos selecionados` : `Create a ${carouselAssetIds.length}-slide promotional carousel` },
-              })
-            }
-          />
-        </View>
-      )}
-
-      {/* TAB 4: SAVED CONTENT LIBRARY */}
-      {tab === 'contents' && (
-        <View style={{ gap: 12, paddingBottom: 92 }}>
-          {(contentsQuery.data?.data ?? []).map((item, idx) => (
-            <Pressable
-              key={item.id}
-              onPress={() => router.push({ pathname: '/editor', params: { id: String(item.id) } })}
-              style={[styles.postCard, { backgroundColor: colors.surface }, !isDark && shadows.card]}
-            >
-              <Image source={DEMO_THUMBS[idx % DEMO_THUMBS.length]} style={styles.postThumb} resizeMode="cover" />
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={styles.rowBetween}>
-                  <StatusBadge label={item.status} tone={item.status === 'published' ? 'success' : 'accent'} />
-                  {item.ai_generated ? <Sparkles size={13} color={colors.accent} /> : null}
-                </View>
-                <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={[typography.caption, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {item.body}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
+            })
+          )}
         </View>
       )}
     </Screen>
@@ -494,46 +697,19 @@ export default function SmartMediaLibraryScreen() {
 }
 
 const styles = StyleSheet.create({
-  segmentBar: {
-    flexDirection: 'row',
-    padding: 4,
-    borderRadius: radius.full,
-    marginBottom: spacing.md,
-  },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    alignItems: 'center',
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  mediaGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  mediaTile: {
-    width: '48%',
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-  },
-  tileThumbWrap: {
-    width: '100%',
-    height: 128,
-    position: 'relative',
-  },
-  tileImg: {
-    width: '100%',
-    height: '100%',
-  },
-  favBadge: {
+  segmentBar: { flexDirection: 'row', borderRadius: radius.md, padding: 4, gap: 4 },
+  segmentItem: { flex: 1, paddingVertical: 9, borderRadius: radius.sm, alignItems: 'center' },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  mediaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  mediaTile: { width: '48%', borderRadius: radius.lg, overflow: 'hidden' },
+  tileThumbWrap: { height: 132, width: '100%', position: 'relative' },
+  tileImg: { width: '100%', height: '100%' },
+  placeholderBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  miniPlayBadge: {
     position: 'absolute',
+    left: 8,
     top: 8,
-    right: 8,
     width: 24,
     height: 24,
     borderRadius: 12,
@@ -543,69 +719,75 @@ const styles = StyleSheet.create({
   },
   typePill: {
     position: 'absolute',
-    bottom: 8,
     left: 8,
+    bottom: 8,
     backgroundColor: 'rgba(18,18,22,0.72)',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: radius.full,
   },
-  typePillText: {
-    color: '#FFFFFF',
-    fontSize: 9.5,
-    fontWeight: '700',
-  },
-  rowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  analysisHero: {
-    width: '100%',
-    height: 190,
-  },
-  colorDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-  },
-  darkBanner: {
-    borderRadius: 24,
-    padding: 20,
-  },
-  sparkLabel: {
-    color: '#D5CEFF',
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  slideOrderBadge: {
+  typePillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
+  deleteCornerBtn: {
     position: 'absolute',
-    top: 8,
     right: 8,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    top: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(220,38,38,0.88)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slideOrderText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800',
+  detailHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.card,
   },
-  postCard: {
+  detailMediaBox: {
+    height: 230,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  detailHeroImg: { width: '100%', height: '100%' },
+  videoPlayOverlay: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '42%',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(18,18,22,0.68)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  advancedToggle: {
     flexDirection: 'row',
-    gap: 12,
-    padding: 12,
-    borderRadius: radius.lg,
-  },
-  postThumb: {
-    width: 82,
-    height: 82,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
     borderRadius: radius.md,
+  },
+  postCard: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: radius.lg, alignItems: 'center' },
+  postThumb: {
+    width: 68,
+    height: 68,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  postThumbImg: { width: '100%', height: '100%' },
+  deletePostBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
