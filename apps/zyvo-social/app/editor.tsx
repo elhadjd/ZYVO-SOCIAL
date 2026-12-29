@@ -245,16 +245,49 @@ export default function ContentEditorScreen() {
     mutationFn: () => apiClient.deleteContent(contentId as number),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
       router.back();
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 404) {
+        void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+        void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
+        router.back();
+        return;
+      }
+      setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message);
+    },
   });
 
   if (contentId && contentQuery.isLoading) {
     return (
       <Screen>
         <StateView kind="loading" message={t.common.loading} />
+      </Screen>
+    );
+  }
+
+  if (contentId && contentQuery.isError) {
+    return (
+      <Screen>
+        <StateView
+          kind="empty"
+          title={pickLang(language, {
+            pt: 'Publicação não encontrada',
+            en: 'Post not found',
+            fr: 'Publication introuvable',
+            es: 'Publicación no encontrada',
+          })}
+          message={pickLang(language, {
+            pt: 'Esta publicação já foi eliminada ou deixou de estar disponível.',
+            en: 'This post was already deleted or is no longer available.',
+            fr: "Cette publication a déjà été supprimée ou n'est plus disponible.",
+            es: 'Esta publicación ya fue eliminada o no está disponible.',
+          })}
+          actionLabel={pickLang(language, { pt: 'Voltar', en: 'Go back', fr: 'Retour', es: 'Volver' })}
+          onAction={() => router.back()}
+        />
       </Screen>
     );
   }
