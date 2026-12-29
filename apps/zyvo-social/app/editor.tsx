@@ -25,7 +25,7 @@ import {
 } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
 import { AiFillButton } from '../src/components/AiFillButton';
-import { Button, Card, Chip, Input, Screen, StateView, StatusBadge } from '../src/components/ui';
+import { Button, Card, Chip, Input, RefreshIconButton, Screen, StateView, StatusBadge } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { getSecureItem, setSecureItem } from '../src/store/storage';
@@ -296,8 +296,14 @@ export default function ContentEditorScreen() {
   const isVideoAsset = firstAsset?.asset_type === 'video';
   const progressPercent = step === 1 ? '33%' : step === 2 ? '66%' : '100%';
 
+  const isRefreshing = contentQuery.isRefetching || accountsQuery.isRefetching;
+  const handleRefresh = () => {
+    if (contentId) void contentQuery.refetch();
+    void accountsQuery.refetch();
+  };
+
   return (
-    <Screen>
+    <Screen refreshing={isRefreshing} onRefresh={handleRefresh}>
       {/* Top Step Header */}
       <View style={styles.headerRow}>
         <Pressable
@@ -326,6 +332,8 @@ export default function ContentEditorScreen() {
             <View style={[styles.progressFill, { backgroundColor: colors.accent, width: progressPercent }]} />
           </View>
         </View>
+
+        <RefreshIconButton refreshing={isRefreshing} onPress={handleRefresh} />
 
         {contentId && step <= 3 ? (
           <Pressable

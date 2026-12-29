@@ -17,7 +17,7 @@ import {
 import { PLATFORM_META, SocialPlatform } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
 import { formatFriendlyDate } from '../src/components/OnboardingUI';
-import { Button, Card, Screen, StateView, StatusBadge } from '../src/components/ui';
+import { Button, Card, RefreshIconButton, Screen, StateView, StatusBadge } from '../src/components/ui';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
@@ -222,9 +222,14 @@ export default function AutopilotScreen() {
     const activePlatforms = activationSummary?.active_platforms ?? setting?.target_platforms ?? [];
     const postsPerWeek = activationSummary?.posts_per_week ?? setting?.posts_per_week ?? 7;
     const isPaused = Boolean(setting?.paused);
+    const isRefreshing = autopilotQuery.isRefetching || accountsQuery.isRefetching;
+    const handleRefresh = () => {
+      void autopilotQuery.refetch();
+      void accountsQuery.refetch();
+    };
 
     return (
-      <Screen>
+      <Screen refreshing={isRefreshing} onRefresh={handleRefresh}>
         <View style={styles.headerRow}>
           <Pressable onPress={() => router.back()} style={[styles.backBtn, { backgroundColor: colors.surface }]}>
             <ArrowLeft size={18} color={colors.textPrimary} />
@@ -239,6 +244,7 @@ export default function AutopilotScreen() {
               })}
             </Text>
           </View>
+          <RefreshIconButton refreshing={isRefreshing} onPress={handleRefresh} />
           <StatusBadge
             label={
               isPaused

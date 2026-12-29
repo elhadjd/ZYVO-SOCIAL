@@ -216,7 +216,13 @@ export default function SocialAccountsScreen() {
   );
 
   return (
-    <Screen>
+    <Screen
+      refreshing={accountsQuery.isRefetching || relQuery.isRefetching || syncMutation.isPending}
+      onRefresh={() => {
+        void accountsQuery.refetch();
+        if (activeTab === 'relationships') void relQuery.refetch();
+      }}
+    >
       <PageHeader
         title={pt ? 'Contas Sociais' : 'Social Accounts'}
         subtitle={

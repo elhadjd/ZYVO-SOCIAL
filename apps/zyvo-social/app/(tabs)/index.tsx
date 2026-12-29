@@ -11,7 +11,7 @@ import {
   Sparkles,
   Wallet,
 } from 'lucide-react-native';
-import { Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
@@ -33,6 +33,12 @@ export default function DashboardScreen() {
     queryKey: ['social-autopilot'],
     queryFn: () => apiClient.getAutopilot(),
   });
+
+  const isRefreshing = dashboardQuery.isRefetching || autopilotQuery.isRefetching;
+  const handleRefresh = () => {
+    void dashboardQuery.refetch();
+    void autopilotQuery.refetch();
+  };
 
   if (dashboardQuery.isLoading) {
     return (
@@ -65,8 +71,8 @@ export default function DashboardScreen() {
   ).length;
 
   return (
-    <Screen>
-      {/* Clean Top Bar — Business Name + AI Credits */}
+    <Screen refreshing={isRefreshing} onRefresh={handleRefresh}>
+      {/* Clean Top Bar — Business Name + Refresh + AI Credits */}
       <View style={styles.topBar}>
         <View style={{ flex: 1 }}>
           <Text style={[typography.label, { color: colors.accent }]} numberOfLines={1}>
@@ -74,17 +80,20 @@ export default function DashboardScreen() {
           </Text>
         </View>
 
-        {wallet ? (
-          <Pressable
-            onPress={() => router.push('/wallet')}
-            style={[styles.walletChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Wallet size={14} color={colors.accent} />
-            <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
-              {formatCreditsCompact(wallet.available, wallet.currency, language)}
-            </Text>
-          </Pressable>
-        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <RefreshIconButton refreshing={isRefreshing} onPress={handleRefresh} />
+          {wallet ? (
+            <Pressable
+              onPress={() => router.push('/wallet')}
+              style={[styles.walletChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Wallet size={14} color={colors.accent} />
+              <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
+                {formatCreditsCompact(wallet.available, wallet.currency, language)}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {/* Main Assistant Header */}

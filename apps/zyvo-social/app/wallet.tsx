@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, Wallet } from 'lucide-react-native';
 import { formatFriendlyDate } from '../src/components/OnboardingUI';
-import { Button, Card, PageHeader, Screen, SectionTitle, StateView, StatusBadge } from '../src/components/ui';
+import { Button, Card, PageHeader, RefreshIconButton, Screen, SectionTitle, StateView, StatusBadge } from '../src/components/ui';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
@@ -118,11 +118,17 @@ export default function WalletScreen() {
   const wallet = walletQuery.data.data;
 
   return (
-    <Screen>
+    <Screen refreshing={walletQuery.isRefetching} onRefresh={() => void walletQuery.refetch()}>
       <PageHeader
         title={language === 'pt' ? 'Carteira & Créditos' : 'Wallet & Credits'}
         subtitle={language === 'pt' ? 'Créditos IA sincronizados com a tua conta conectada' : 'AI credits synced with your connected account'}
         onBack={() => router.back()}
+        right={
+          <RefreshIconButton
+            refreshing={walletQuery.isRefetching}
+            onPress={() => void walletQuery.refetch()}
+          />
+        }
       />
 
       {feedback ? (

@@ -20,7 +20,7 @@ import type {
   AssetAutopilotPolicy,
   SmartMediaAsset,
 } from '@zyvo/social-contracts';
-import { Button, Card, Chip, Input, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { Button, Card, Chip, Input, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -412,8 +412,14 @@ export default function SmartMediaLibraryScreen() {
     );
   }
 
+  const isRefreshing = tab === 'media' ? assetsQuery.isRefetching : contentsQuery.isRefetching;
+  const handleRefresh = () => {
+    if (tab === 'media') void assetsQuery.refetch();
+    else void contentsQuery.refetch();
+  };
+
   return (
-    <Screen>
+    <Screen refreshing={isRefreshing} onRefresh={handleRefresh}>
       <PageHeader
         title={pickLang(language, { pt: 'Biblioteca', en: 'Library', fr: 'Bibliothèque', es: 'Biblioteca' })}
         subtitle={pickLang(language, {
@@ -423,14 +429,17 @@ export default function SmartMediaLibraryScreen() {
           es: 'Toca una foto o video para publicar en 3 pasos',
         })}
         right={
-          <Button
-            label={pickLang(language, { pt: 'Carregar', en: 'Upload', fr: 'Importer', es: 'Subir' })}
-            size="sm"
-            variant="spark"
-            icon={<Upload size={14} color="#FFFFFF" />}
-            loading={uploadMutation.isPending}
-            onPress={() => uploadMutation.mutate()}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <RefreshIconButton refreshing={isRefreshing} onPress={handleRefresh} />
+            <Button
+              label={pickLang(language, { pt: 'Carregar', en: 'Upload', fr: 'Importer', es: 'Subir' })}
+              size="sm"
+              variant="spark"
+              icon={<Upload size={14} color="#FFFFFF" />}
+              loading={uploadMutation.isPending}
+              onPress={() => uploadMutation.mutate()}
+            />
+          </View>
         }
       />
 

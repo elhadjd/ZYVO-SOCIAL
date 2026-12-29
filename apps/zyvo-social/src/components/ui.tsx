@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,9 +14,44 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, RefreshCw } from 'lucide-react-native';
 import { radius, shadows, spacing, typography, type TypographyVariant } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
+
+export function RefreshIconButton({
+  refreshing = false,
+  onPress,
+}: {
+  refreshing?: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={refreshing}
+      accessibilityLabel="Atualizar"
+      style={({ pressed }) => ({
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: pressed || refreshing ? 0.65 : 1,
+        ...shadows.card,
+      })}
+    >
+      {refreshing ? (
+        <ActivityIndicator size="small" color={colors.accent} />
+      ) : (
+        <RefreshCw size={16} color={colors.accent} />
+      )}
+    </Pressable>
+  );
+}
 
 export function AppText({
   variant = 'body',
@@ -53,10 +89,14 @@ export function Screen({
   children,
   scroll = true,
   noPadding = false,
+  refreshing = false,
+  onRefresh,
 }: {
   children: React.ReactNode;
   scroll?: boolean;
   noPadding?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   const { colors } = useTheme();
 
@@ -84,6 +124,16 @@ export function Screen({
           contentContainerStyle={[styles.scrollContent, noPadding && { padding: 0 }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.accent}
+                colors={[colors.accent]}
+              />
+            ) : undefined
+          }
         >
           {children}
         </ScrollView>

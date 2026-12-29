@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -40,7 +41,7 @@ import type {
   VideoJobRecord,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
-import { Button, Card, Chip, Input, Screen, StatusBadge } from '../src/components/ui';
+import { Button, Card, Chip, Input, RefreshIconButton, Screen, StatusBadge } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
@@ -319,6 +320,13 @@ export default function VideoStudioScreen() {
             Edição inteligente com IA
           </Text>
         </View>
+        <RefreshIconButton
+          refreshing={jobsQuery.isRefetching}
+          onPress={() => {
+            void jobsQuery.refetch();
+            void estimateQuery.refetch();
+          }}
+        />
         <StatusBadge
           label={caps?.ffmpeg_available ? 'Pronto' : 'Ativo'}
           tone={caps?.ffmpeg_available ? 'success' : 'accent'}
@@ -406,7 +414,21 @@ export default function VideoStudioScreen() {
         ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={jobsQuery.isRefetching}
+            onRefresh={() => {
+              void jobsQuery.refetch();
+              void estimateQuery.refetch();
+            }}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
+          />
+        }
+      >
         {feedback && (
           <View style={[styles.banner, { backgroundColor: colors.successBg, borderColor: colors.success }]}>
             <CheckCircle2 size={16} color={colors.success} />

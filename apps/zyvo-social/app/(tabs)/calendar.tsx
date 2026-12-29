@@ -13,7 +13,7 @@ import {
 } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
 import { formatFriendlyDate } from '../../src/components/OnboardingUI';
-import { Button, Card, Chip, PageHeader, Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { Button, Card, Chip, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
@@ -94,7 +94,10 @@ export default function PublishingCalendarScreen() {
   };
 
   return (
-    <Screen>
+    <Screen
+      refreshing={calendarQuery.isRefetching}
+      onRefresh={() => void calendarQuery.refetch()}
+    >
       <PageHeader
         title={pickLang(language, {
           pt: 'Publicações',
@@ -109,13 +112,19 @@ export default function PublishingCalendarScreen() {
           es: 'Aprueba y gestiona todo en un solo lugar',
         })}
         right={
-          <Button
-            label="Autopilot"
-            size="sm"
-            variant="secondary"
-            icon={<Sparkles size={13} color={colors.accent} />}
-            onPress={() => router.push('/autopilot')}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <RefreshIconButton
+              refreshing={calendarQuery.isRefetching}
+              onPress={() => void calendarQuery.refetch()}
+            />
+            <Button
+              label="Autopilot"
+              size="sm"
+              variant="secondary"
+              icon={<Sparkles size={13} color={colors.accent} />}
+              onPress={() => router.push('/autopilot')}
+            />
+          </View>
         }
       />
 
