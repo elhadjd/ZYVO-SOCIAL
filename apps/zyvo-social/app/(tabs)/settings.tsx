@@ -36,13 +36,25 @@ export default function AccountSettingsScreen() {
 
   const sections = [
     {
-      title: pickLang(language, { pt: 'Negócio & Créditos', en: 'Business & Credits', fr: 'Entreprise & Crédits', es: 'Negocio y Créditos' }),
+      title: pickLang(language, { pt: 'Assinatura & Negócio', en: 'Subscription & Business', fr: 'Abonnement & Entreprise', es: 'Suscripción y Negocio' }),
       items: [
         {
-          label: t.settings.walletCredits,
-          sub: pickLang(language, { pt: 'Saldo IA e recarga rápida', en: 'AI balance & instant top-up', fr: 'Solde IA et recharge', es: 'Saldo IA y recarga' }),
-          icon: Wallet,
+          label: pickLang(language, { pt: 'Minha Assinatura Diária', en: 'My Subscription', fr: 'Mon Abonnement', es: 'Mi Suscripción' }),
+          sub: pickLang(language, {
+            pt: 'Publicações diárias automáticas a partir de $1/dia',
+            en: 'Automatic daily social publishing from $1/day',
+            fr: 'Publications quotidiennes automatiques dès 1$/jour',
+            es: 'Publicaciones diarias automáticas desde $1/día',
+          }),
+          icon: Zap,
           color: colors.accent,
+          route: '/subscription' as const,
+        },
+        {
+          label: t.settings.walletCredits,
+          sub: pickLang(language, { pt: 'Saldo comercial e histórico', en: 'Commercial balance & ledger', fr: 'Solde commercial et historique', es: 'Saldo comercial e historial' }),
+          icon: Wallet,
+          color: colors.info,
           route: '/wallet' as const,
         },
         {

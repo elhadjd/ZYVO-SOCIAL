@@ -1102,6 +1102,87 @@ export interface VideoJobRecord {
   created_at?: string;
 }
 
+export type DailySubscriptionStatus =
+  | 'incomplete'
+  | 'active'
+  | 'past_due'
+  | 'paused'
+  | 'canceled'
+  | 'unpaid';
+
+export interface DailySubscriptionPricing {
+  currency: string;
+  unit_price_cents: number;
+  unit_price_dollars: number;
+  min_daily_posts: number;
+  max_daily_posts: number;
+  preset_quantities: number[];
+}
+
+export interface DailySubscriptionRecord {
+  id: number;
+  status: DailySubscriptionStatus;
+  plan_label: string;
+  daily_posts_limit: number;
+  unit_price_cents: number;
+  unit_price_dollars: number;
+  daily_amount_cents: number;
+  daily_price_dollars: number;
+  currency: string;
+  payment_method_brand: string | null;
+  payment_method_last4: string | null;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  next_billing_at: string | null;
+  cancel_at_period_end: boolean;
+  canceled_at: string | null;
+  ends_at: string | null;
+  failed_payment_count: number;
+  last_payment_error: string | null;
+  created_at: string | null;
+}
+
+export interface DailySubscriptionPayment {
+  id: number;
+  status: 'paid' | 'failed' | 'refunded' | 'open';
+  amount_cents: number;
+  amount_dollars: number;
+  currency: string;
+  daily_posts_quantity: number;
+  billing_period_start: string | null;
+  billing_period_end: string | null;
+  receipt_url: string | null;
+  invoice_pdf: string | null;
+  failure_message: string | null;
+  paid_at: string | null;
+  created_at: string | null;
+}
+
+export interface DailyAllowanceRecord {
+  date: string | null;
+  posts_allocated: number;
+  posts_used: number;
+  posts_remaining: number;
+  status: 'active' | 'exhausted' | 'suspended_payment_failed' | 'canceled';
+}
+
+export interface DailySubscriptionConnectedNetwork {
+  id: number;
+  platform: SocialPlatform;
+  display_name: string;
+  username: string | null;
+  can_publish: boolean;
+}
+
+export interface DailySubscriptionSummary {
+  stripe_configured: boolean;
+  pricing: DailySubscriptionPricing;
+  subscription: DailySubscriptionRecord | null;
+  today_allowance: DailyAllowanceRecord | null;
+  connected_networks: DailySubscriptionConnectedNetwork[];
+  payments: DailySubscriptionPayment[];
+}
+
 
 
 

@@ -1126,6 +1126,71 @@ export class ZyvoSocialApiClient {
       method: 'POST',
     });
   }
+
+  // Daily Social Subscription (Stripe recurring daily billing)
+  getDailySubscription(): Promise<{ data: import('@zyvo/social-contracts').DailySubscriptionSummary }> {
+    return this.request('/subscription');
+  }
+
+  startDailySubscriptionCheckout(payload: {
+    daily_posts: number;
+    confirm_recurring_billing: boolean;
+    app_redirect_uri?: string;
+    idempotency_key?: string;
+  }): Promise<{
+    data: {
+      checkout_url: string;
+      session_id: string;
+      subscription: import('@zyvo/social-contracts').DailySubscriptionRecord;
+    };
+  }> {
+    return this.request('/subscription/checkout', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  updateDailySubscriptionQuantity(
+    dailyPosts: number,
+    idempotencyKey?: string
+  ): Promise<{
+    message: string;
+    data: { subscription: import('@zyvo/social-contracts').DailySubscriptionRecord };
+  }> {
+    return this.request('/subscription/quantity', {
+      method: 'PUT',
+      body: JSON.stringify({
+        daily_posts: dailyPosts,
+        ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+      }),
+    });
+  }
+
+  cancelDailySubscription(payload: {
+    immediately?: boolean;
+    reason?: string;
+  } = {}): Promise<{
+    message: string;
+    data: { subscription: import('@zyvo/social-contracts').DailySubscriptionRecord };
+  }> {
+    return this.request('/subscription/cancel', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  createDailySubscriptionCardUpdate(appRedirectUri?: string): Promise<{
+    data: { url: string; mode: 'billing_portal' | 'setup_checkout' };
+  }> {
+    return this.request('/subscription/card-update', {
+      method: 'POST',
+      body: JSON.stringify(appRedirectUri ? { app_redirect_uri: appRedirectUri } : {}),
+    });
+  }
+
+  listDailySubscriptionPayments(): Promise<{
+    data: import('@zyvo/social-contracts').DailySubscriptionPayment[];
+  }> {
+    return this.request('/subscription/payments');
+  }
 }
-
-

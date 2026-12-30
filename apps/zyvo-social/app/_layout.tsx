@@ -98,6 +98,7 @@ function AuthNavigationGate() {
         <Stack.Screen name="preview" />
         <Stack.Screen name="history" />
         <Stack.Screen name="brand-settings" />
+        <Stack.Screen name="subscription" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="autopilot" />
         <Stack.Screen name="marketplace-onboarding" />

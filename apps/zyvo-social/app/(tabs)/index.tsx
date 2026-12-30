@@ -16,7 +16,7 @@ import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { formatCreditsCompact, pickLang } from '../../src/utils/formatters';
+import { pickLang } from '../../src/utils/formatters';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -34,10 +34,17 @@ export default function DashboardScreen() {
     queryFn: () => apiClient.getAutopilot(),
   });
 
-  const isRefreshing = dashboardQuery.isRefetching || autopilotQuery.isRefetching;
+  const subscriptionQuery = useQuery({
+    queryKey: ['social-daily-subscription'],
+    queryFn: () => apiClient.getDailySubscription(),
+  });
+
+  const isRefreshing =
+    dashboardQuery.isRefetching || autopilotQuery.isRefetching || subscriptionQuery.isRefetching;
   const handleRefresh = () => {
     void dashboardQuery.refetch();
     void autopilotQuery.refetch();
+    void subscriptionQuery.refetch();
   };
 
   if (dashboardQuery.isLoading) {
@@ -62,8 +69,10 @@ export default function DashboardScreen() {
     );
   }
 
-  const { summary, wallet, accounts } = dashboardQuery.data;
+  const { summary, accounts } = dashboardQuery.data;
   const autopilot = autopilotQuery.data?.data;
+  const dailySub = subscriptionQuery.data?.data?.subscription ?? null;
+  const todayAllowance = subscriptionQuery.data?.data?.today_allowance ?? null;
   const isAutopilotActive = Boolean(autopilot?.enabled && !autopilot?.paused);
   const isAutopilotPaused = Boolean(autopilot?.enabled && autopilot?.paused);
   const connectedCount = accounts.filter(
@@ -72,7 +81,7 @@ export default function DashboardScreen() {
 
   return (
     <Screen refreshing={isRefreshing} onRefresh={handleRefresh}>
-      {/* Clean Top Bar — Business Name + Refresh + AI Credits */}
+      {/* Clean Top Bar — Business Name + Refresh + Daily Plan Chip */}
       <View style={styles.topBar}>
         <View style={{ flex: 1 }}>
           <Text style={[typography.label, { color: colors.accent }]} numberOfLines={1}>
@@ -82,17 +91,33 @@ export default function DashboardScreen() {
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <RefreshIconButton refreshing={isRefreshing} onPress={handleRefresh} />
-          {wallet ? (
-            <Pressable
-              onPress={() => router.push('/wallet')}
-              style={[styles.walletChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          <Pressable
+            onPress={() => router.push('/subscription')}
+            style={[
+              styles.walletChip,
+              {
+                backgroundColor: dailySub?.status === 'past_due' ? colors.dangerBg : colors.surface,
+                borderColor: dailySub?.status === 'past_due' ? colors.danger : colors.border,
+              },
+            ]}
+          >
+            <Wallet size={14} color={dailySub?.status === 'past_due' ? colors.danger : colors.accent} />
+            <Text
+              style={[
+                typography.caption,
+                {
+                  color: dailySub?.status === 'past_due' ? colors.danger : colors.textPrimary,
+                  fontWeight: '700',
+                },
+              ]}
             >
-              <Wallet size={14} color={colors.accent} />
-              <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
-                {formatCreditsCompact(wallet.available, wallet.currency, language)}
-              </Text>
-            </Pressable>
-          ) : null}
+              {dailySub && dailySub.status === 'active'
+                ? `${dailySub.daily_posts_limit}/day · $${dailySub.daily_price_dollars.toFixed(0)}`
+                : dailySub && dailySub.status === 'past_due'
+                  ? pickLang(language, { pt: 'Atualizar Cartão', en: 'Update Card', fr: 'Maj Carte', es: 'Actualizar' })
+                  : pickLang(language, { pt: 'Plano $1/dia', en: 'From $1/day', fr: 'Dès 1$/jour', es: 'Desde $1/día' })}
+            </Text>
+          </Pressable>
         </View>
       </View>
 
@@ -107,12 +132,19 @@ export default function DashboardScreen() {
           })}
         </Text>
         <Text style={[typography.bodyLarge, { color: colors.textSecondary, marginTop: spacing.xs }]}>
-          {pickLang(language, {
-            pt: 'A IA do ZYVO pode criar conteúdos e manter a sua empresa ativa nas redes sociais.',
-            en: 'ZYVO AI creates content and keeps your business active on social media.',
-            fr: "L'IA de ZYVO crée vos contenus et maintient votre entreprise active.",
-            es: 'La IA de ZYVO crea contenido y mantiene tu empresa activa en redes sociales.',
-          })}
+          {dailySub?.status === 'active' && todayAllowance
+            ? pickLang(language, {
+                pt: `Assinatura ativa: ${todayAllowance.posts_used}/${todayAllowance.posts_allocated} publicações hoje.`,
+                en: `Active daily plan: ${todayAllowance.posts_used}/${todayAllowance.posts_allocated} posts today.`,
+                fr: `Abonnement actif : ${todayAllowance.posts_used}/${todayAllowance.posts_allocated} publications aujourd'hui.`,
+                es: `Plan diario activo: ${todayAllowance.posts_used}/${todayAllowance.posts_allocated} publicaciones hoy.`,
+              })
+            : pickLang(language, {
+                pt: 'A IA do ZYVO pode criar conteúdos e manter a sua empresa ativa nas redes sociais.',
+                en: 'Keep your business active on social media. Every day. Automatically.',
+                fr: "L'IA de ZYVO crée vos contenus et maintient votre entreprise active.",
+                es: 'La IA de ZYVO crea contenido y mantiene tu empresa activa en redes sociales.',
+              })}
         </Text>
       </View>
 
