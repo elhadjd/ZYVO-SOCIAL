@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, Platform, StatusBar as RNStatusBar, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Sparkles } from 'lucide-react-native';
 import { ApiError } from '../src/api/client';
 import { Button, Chip, Input } from '../src/components/ui';
@@ -36,8 +36,21 @@ export default function LoginScreen() {
     }
   };
 
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) : 0);
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 12);
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <View
+      style={[
+        styles.safe,
+        {
+          backgroundColor: colors.background,
+          paddingTop: topInset,
+          paddingBottom: bottomInset,
+        },
+      ]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
@@ -116,7 +129,7 @@ export default function LoginScreen() {
             : 'Powered by ZYVO Commercial · Encrypted session'}
         </Text>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 

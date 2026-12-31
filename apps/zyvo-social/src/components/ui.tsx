@@ -7,6 +7,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -14,7 +15,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, RefreshCw, Trash2 } from 'lucide-react-native';
 import { radius, shadows, spacing, typography, type TypographyVariant } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -100,29 +101,53 @@ export function Screen({
   onRefresh?: () => void;
 }) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) : 0);
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 12);
 
   if (!scroll) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.safe,
+          {
+            backgroundColor: colors.background,
+            paddingTop: topInset,
+            paddingBottom: bottomInset,
+          },
+        ]}
+      >
         <KeyboardAvoidingView
           style={styles.fill}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <View style={[styles.fill, { backgroundColor: colors.background }]}>{children}</View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <View
+      style={[
+        styles.safe,
+        {
+          backgroundColor: colors.background,
+          paddingTop: topInset,
+        },
+      ]}
+    >
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
           style={[styles.scroll, { backgroundColor: colors.background }]}
-          contentContainerStyle={[styles.scrollContent, noPadding && { padding: 0 }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: (noPadding ? 0 : 108) + bottomInset },
+            noPadding && { paddingHorizontal: 0, paddingTop: 0 },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           refreshControl={
@@ -139,7 +164,7 @@ export function Screen({
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -606,6 +631,9 @@ export function ConfirmDeleteModal({
   onCancel: () => void;
 }) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const topPad = Math.max(insets.top + 16, Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) + 16 : 24);
+  const bottomPad = Math.max(insets.bottom + 16, 24);
 
   return (
     <Modal
@@ -618,7 +646,7 @@ export function ConfirmDeleteModal({
       }}
     >
       <Pressable
-        style={styles.modalBackdrop}
+        style={[styles.modalBackdrop, { paddingTop: topPad, paddingBottom: bottomPad }]}
         onPress={() => {
           if (!loading) onCancel();
         }}

@@ -97,6 +97,7 @@ function AuthNavigationGate() {
         <Stack.Screen name="image-studio" />
         <Stack.Screen name="video-studio" />
         <Stack.Screen name="editor" />
+        <Stack.Screen name="published-post" />
         <Stack.Screen name="preview" />
         <Stack.Screen name="history" />
         <Stack.Screen name="brand-settings" />

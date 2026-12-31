@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StatusBar as RNStatusBar, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertTriangle, Check, Sparkles, X } from 'lucide-react-native';
 import type {
   DailySubscriptionAccess,
@@ -80,6 +81,7 @@ export function SubscriptionPlansModal({
   onSelectPlan,
 }: Props) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   // Never show acquisition modal when subscription is already active
   if (!visible || access?.has_active_subscription) {
@@ -99,9 +101,24 @@ export function SubscriptionPlansModal({
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={[styles.sheet, { backgroundColor: colors.background }]}>
+    <Modal visible={visible} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+      <View
+        style={[
+          styles.backdrop,
+          {
+            paddingTop: Math.max(insets.top + 12, Platform.OS === 'android' ? (RNStatusBar.currentHeight ?? 24) + 12 : 36),
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.background,
+              paddingBottom: Math.max(insets.bottom + 16, 28),
+            },
+          ]}
+        >
           <View style={styles.topRow}>
             <View style={[styles.badge, { backgroundColor: isPastDue ? colors.dangerBg : colors.accentSoft }]}>
               {isPastDue ? (
