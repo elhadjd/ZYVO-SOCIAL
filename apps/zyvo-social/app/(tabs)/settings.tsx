@@ -281,7 +281,7 @@ export default function AccountSettingsScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => void Linking.openURL('https://app.zyvoerp.com/terms')}
+            onPress={() => void Linking.openURL('https://www.zyvoerp.com/terms-of-service')}
             style={[styles.menuRow, { borderTopWidth: 1, borderTopColor: colors.border }]}
           >
             <View style={[styles.menuIcon, { backgroundColor: colors.surfaceSubtle }]}>

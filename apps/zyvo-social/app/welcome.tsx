@@ -11,7 +11,7 @@ import { pickLang } from '../src/utils/formatters';
 
 const WELCOME_HERO = require('../assets/welcome-hero.jpg');
 const PRIVACY_URL = 'https://app.zyvoerp.com/privacy-policy';
-const TERMS_URL = 'https://app.zyvoerp.com/terms';
+const TERMS_URL = 'https://www.zyvoerp.com/terms-of-service';
 
 export default function WelcomeScreen() {
   const router = useRouter();

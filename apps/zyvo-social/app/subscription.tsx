@@ -724,7 +724,7 @@ export default function DailySubscriptionScreen() {
             </View>
 
             <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, paddingTop: 2 }}>
-              <Pressable onPress={() => void Linking.openURL('https://app.zyvoerp.com/terms')}>
+              <Pressable onPress={() => void Linking.openURL('https://www.zyvoerp.com/terms-of-service')}>
                 <Text style={[typography.micro, { color: colors.textMuted, textDecorationLine: 'underline' }]}>
                   {pickLang(language, { pt: 'Termos de Uso', en: 'Terms of Use', fr: 'Conditions', es: 'Términos de Uso' })}
                 </Text>
