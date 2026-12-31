@@ -38,7 +38,7 @@ const POLICY_LABELS: Record<AssetAutopilotPolicy, { pt: string; en: string; tone
 
 export default function SmartMediaLibraryScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; action?: string }>();
   const queryClient = useQueryClient();
   const { language, token } = useAuthStore();
   const { colors, isDark } = useTheme();
@@ -53,7 +53,16 @@ export default function SmartMediaLibraryScreen() {
   const [showAdvancedAsset, setShowAdvancedAsset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{ kind: 'asset' | 'content'; id: number; name: string } | null>(null);
   const [failedThumbs, setFailedThumbs] = useState<Record<number, boolean>>({});
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(
+    params.action === 'upload'
+      ? pickLang(language, {
+          pt: 'Carregue novas imagens ou vídeos abaixo para a IA continuar a publicar todos os dias.',
+          en: 'Upload new photos or videos below so AI can keep publishing every day.',
+          fr: 'Importez de nouvelles photos ou vidéos ci-dessous pour poursuivre vos publications IA.',
+          es: 'Sube nuevas fotos o vídeos abajo para que la IA siga publicando cada día.',
+        })
+      : null
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 350);
