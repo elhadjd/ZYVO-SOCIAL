@@ -216,17 +216,31 @@ export default function DashboardScreen() {
         </Text>
         <Text style={[typography.body, { color: 'rgba(255,255,255,0.78)', marginTop: 6 }]}>
           {isAutopilotActive
-            ? pickLang(language, {
-                pt: `${autopilot?.posts_per_week ?? 7} publicações/semana preparadas com os dados da sua empresa.`,
-                en: `${autopilot?.posts_per_week ?? 7} posts/week prepared from your business data.`,
-                fr: `${autopilot?.posts_per_week ?? 7} publications/semaine préparées avec vos données.`,
-                es: `${autopilot?.posts_per_week ?? 7} publicaciones/semana preparadas con tus datos.`,
-              })
+            ? (() => {
+                const dailyCount = Math.max(
+                  1,
+                  dailySub?.daily_posts_limit ?? Math.max(1, Math.round((autopilot?.posts_per_week ?? 7) / 7))
+                );
+                return pickLang(language, {
+                  pt: dailyCount === 1
+                    ? '1 publicação por dia criada automaticamente conforme o seu plano ativo.'
+                    : `${dailyCount} publicações por dia criadas automaticamente conforme o seu plano ativo.`,
+                  en: dailyCount === 1
+                    ? '1 post per day created automatically according to your active plan.'
+                    : `${dailyCount} posts per day created automatically according to your active plan.`,
+                  fr: dailyCount === 1
+                    ? '1 publication par jour créée automatiquement selon votre forfait actif.'
+                    : `${dailyCount} publications par jour créées automatiquement selon votre forfait actif.`,
+                  es: dailyCount === 1
+                    ? '1 publicación al día creada automáticamente según tu plan activo.'
+                    : `${dailyCount} publicaciones al día creadas automáticamente según tu plan activo.`,
+                });
+              })()
             : pickLang(language, {
-                pt: 'A IA prepara a sua semana de conteúdos automaticamente — mesmo sem fotos.',
-                en: 'AI prepares your weekly content automatically — even without photos.',
-                fr: "L'IA prépare votre semaine de contenus automatiquement — même sans photos.",
-                es: 'La IA prepara tu semana de contenido automáticamente — incluso sin fotos.',
+                pt: 'A IA cria e publica conteúdos todos os dias conforme o seu plano — mesmo sem fotos.',
+                en: 'AI creates and publishes content every day according to your plan — even without photos.',
+                fr: "L'IA crée et publie du contenu chaque jour selon votre forfait — même sans photos.",
+                es: 'La IA crea y publica contenido cada día según tu plan — incluso sin fotos.',
               })}
         </Text>
 

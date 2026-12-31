@@ -1425,8 +1425,8 @@ export default function OnboardingScreen() {
               {pt ? 'Ritmo editorial recomendado' : 'Recommended rhythm'}
             </Text>
             <View style={styles.chipWrap}>
-              <StatusBadge label={pt ? '3 publicações / semana' : '3 posts / week'} tone="accent" />
-              <StatusBadge label={pt ? 'Seg · Qua · Sex' : 'Mon · Wed · Fri'} tone="neutral" />
+              <StatusBadge label={pt ? '1 publicação / dia' : '1 post / day'} tone="accent" />
+              <StatusBadge label={pt ? 'Todos os dias' : 'Every day'} tone="neutral" />
               <StatusBadge label="10:00" tone="success" />
             </View>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
