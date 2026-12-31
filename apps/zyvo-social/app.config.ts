@@ -13,6 +13,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: false,
     bundleIdentifier: 'com.zyvo.social',
     buildNumber: '1',
+    icon: './assets/icon.png',
     infoPlist: {
       NSPhotoLibraryUsageDescription: 'ZYVO Social accesses your photo library so you can select product photos and videos to create and schedule social media posts.',
       NSPhotoLibraryAddUsageDescription: 'ZYVO Social saves AI-generated marketing images and edited videos to your photo library when you choose to download them.',
@@ -25,7 +26,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: 'com.zyvo.social',
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#0D0B1A',
+      backgroundColor: '#0C0B1B',
     },
     permissions: ['READ_MEDIA_IMAGES', 'READ_MEDIA_VIDEO', 'CAMERA'],
   },
@@ -39,8 +40,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-splash-screen',
       {
         image: './assets/splash.png',
-        resizeMode: 'cover',
-        backgroundColor: '#0D0B1A',
+        imageWidth: 220,
+        resizeMode: 'contain',
+        backgroundColor: '#0C0B1B',
       },
     ],
     [
