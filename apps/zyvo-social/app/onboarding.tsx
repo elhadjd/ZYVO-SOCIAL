@@ -1590,32 +1590,28 @@ export default function OnboardingScreen() {
           </Text>
 
           {insufficientBalance ? (
-            <Card style={{ ...styles.walletAlertCard, borderColor: colors.warning, borderWidth: 1.5 }}>
+            <Card style={{ ...styles.walletAlertCard, borderColor: colors.accent, borderWidth: 1.5 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-                  <Wallet size={18} color={colors.warning} />
+                  <Sparkles size={18} color={colors.accent} />
                   <Text style={[typography.h3, { color: colors.textPrimary, flexShrink: 1 }]}>
-                    {pt ? 'Saldo insuficiente' : 'Insufficient balance'}
+                    {pt ? 'Ativa o teu plano ZYVO Social' : 'Activate your ZYVO Social plan'}
                   </Text>
                 </View>
-                <StatusBadge label="ZYVO Comercial" tone="warning" />
+                <StatusBadge label="$1/day+" tone="accent" />
               </View>
               <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 8, marginBottom: 14 }]}>
-                {insufficientBalance.message}
+                {pt
+                  ? 'Escolhe quantas publicações diárias queres (a partir de $1/dia) para gerar conteúdos com IA, carregar imagens/vídeos e publicar automaticamente.'
+                  : 'Choose your daily publishing plan (from $1/day) to generate AI posts, upload media and publish automatically.'}
               </Text>
               <View style={{ gap: 8 }}>
                 <Button
-                  label={pt ? 'Carregar créditos IA' : 'Top up AI credits'}
+                  label={pt ? 'Escolher Plano e Ativar' : 'Choose Plan & Activate'}
                   variant="spark"
                   size="sm"
-                  icon={<ExternalLink size={14} color="#FFFFFF" />}
-                  onPress={() => {
-                    void openTokenizedWalletTopup('/onboarding', language).then((res) => {
-                      if (res.status === 'success') {
-                        setInsufficientBalance(null);
-                      }
-                    });
-                  }}
+                  icon={<Sparkles size={14} color="#FFFFFF" />}
+                  onPress={() => router.push('/subscription')}
                 />
                 <Button
                   label={pt ? 'Continuar para o Dashboard' : 'Continue to Dashboard'}
