@@ -20,6 +20,7 @@ import type {
   AssetAutopilotPolicy,
   SmartMediaAsset,
 } from '@zyvo/social-contracts';
+import { ApiError } from '../../src/api/client';
 import { Button, Card, Chip, Input, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { useSubscriptionGuard } from '../../src/hooks/useSubscriptionGuard';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
@@ -162,21 +163,39 @@ export default function SmartMediaLibraryScreen() {
 
   const startPostFromAssetMutation = useMutation({
     mutationFn: async (asset: SmartMediaAsset) => {
-      const cleanName = (asset.original_filename || 'Nova publicação').replace(/\.[^.]+$/, '');
-      const created = await apiClient.createContent({
-        title: cleanName,
-        body: asset.ai_analysis?.summary || '',
-        platform: 'multi',
-        content_format: asset.asset_type === 'video' ? 'reel' : 'post',
-        language,
-        status: 'draft',
-        asset_ids: [asset.id],
-      });
-      return created.data;
+      try {
+        const res = await apiClient.generateContentFromAsset(asset.id, {
+          language,
+          idempotency_key: `asset-vision-${asset.id}-${Date.now()}`,
+        });
+        return res.data;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 402) {
+          throw err;
+        }
+        // Safe fallback if AI provider is temporarily unavailable — NEVER use raw image filename as title
+        const defaultTitle = pickLang(language, {
+          pt: 'Nova publicação',
+          en: 'New post',
+          fr: 'Nouvelle publication',
+          es: 'Nueva publicación',
+        });
+        const created = await apiClient.createContent({
+          title: defaultTitle,
+          body: asset.ai_analysis?.summary || '',
+          platform: 'multi',
+          content_format: asset.asset_type === 'video' ? 'reel' : 'post',
+          language,
+          status: 'draft',
+          asset_ids: [asset.id],
+        });
+        return created.data;
+      }
     },
     onSuccess: (content) => {
       setSelectedAssetId(null);
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
       router.push({ pathname: '/editor', params: { id: String(content.id) } });
     },
     onError: (err) => setFeedback((err as Error).message),

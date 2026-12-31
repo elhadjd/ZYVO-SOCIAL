@@ -916,6 +916,23 @@ export class ZyvoSocialApiClient {
     });
   }
 
+  generateContentFromAsset(
+    assetId: number,
+    payload: {
+      social_content_id?: number;
+      language?: SupportedLanguage;
+      tone_of_voice?: ToneOfVoice;
+      target_platforms?: SocialPlatform[];
+      instruction?: string;
+      idempotency_key?: string;
+    } = {}
+  ): Promise<{ data: SocialContent; asset: SmartMediaAsset; billing?: Record<string, unknown> }> {
+    return this.request(`/assets/${assetId}/generate-content`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
   adaptImageAsset(assetId: number, preset: '1:1' | '4:5' | '9:16' | '1.91:1'): Promise<{ data: SmartMediaAsset }> {
     return this.request<{ data: SmartMediaAsset }>(`/assets/${assetId}/adapt`, {
       method: 'POST',

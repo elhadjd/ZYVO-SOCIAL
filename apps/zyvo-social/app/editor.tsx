@@ -91,7 +91,11 @@ export default function ContentEditorScreen() {
   useEffect(() => {
     const item = contentQuery.data?.data;
     if (!item) return;
-    setTitle(item.title ?? '');
+    const rawTitle = (item.title ?? '').trim();
+    const looksLikeFilename =
+      /\.(jpe?g|png|webp|heic|gif|mp4|mov)$/i.test(rawTitle) ||
+      /^(IMG|DSC|VID|Screenshot|WhatsApp|PXL|PHOTO)[_\-\s]/i.test(rawTitle);
+    setTitle(looksLikeFilename ? '' : rawTitle);
     setBody(item.body ?? '');
     setHashtagsText((item.hashtags ?? []).join(', '));
     setCta(item.call_to_action ?? '');
@@ -195,6 +199,36 @@ export default function ContentEditorScreen() {
       setErrorMsg(null);
       setFeedback(pt ? 'Nova imagem IA gerada e anexada.' : 'New AI image generated and attached.');
       void queryClient.invalidateQueries({ queryKey: ['social-content', contentId] });
+    },
+    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
+  });
+
+  const autoFillFromAssetMutation = useMutation({
+    mutationFn: async (assetId: number) => {
+      return apiClient.generateContentFromAsset(assetId, {
+        social_content_id: contentId ?? undefined,
+        language,
+        idempotency_key: `editor-vision-${assetId}-${Date.now()}`,
+      });
+    },
+    onSuccess: (res) => {
+      const updated = res.data;
+      setTitle(updated.title ?? '');
+      setBody(updated.body ?? '');
+      setHashtagsText((updated.hashtags ?? []).join(', '));
+      setCta(updated.call_to_action ?? '');
+      setErrorMsg(null);
+      setFeedback(
+        pickLang(language, {
+          pt: 'IA analisou a imagem e preencheu todos os campos automaticamente.',
+          en: 'AI analyzed your image and filled all fields automatically.',
+          fr: "L'IA a analysé l'image et rempli tous les champs automatiquement.",
+          es: 'La IA analizó la imagen y completó todos los campos automáticamente.',
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: ['social-content', contentId] });
+      void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
     },
     onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
   });
@@ -426,6 +460,7 @@ export default function ContentEditorScreen() {
 
           {/* Fast Cached Thumbnail Preview of Attached Media */}
           {firstAsset && token ? (
+            <View style={{ gap: 10 }}>
             <View style={[styles.heroMedia, { backgroundColor: colors.navy }]}>
               {!thumbFailed ? (
                 <Image
@@ -450,6 +485,28 @@ export default function ContentEditorScreen() {
                   </Text>
                 </Pressable>
               ) : null}
+            </View>
+            <Button
+              label={
+                autoFillFromAssetMutation.isPending
+                  ? pickLang(language, {
+                      pt: 'A analisar imagem com IA...',
+                      en: 'Analyzing image with AI...',
+                      fr: "Analyse de l'image par l'IA...",
+                      es: 'Analizando imagen con IA...',
+                    })
+                  : pickLang(language, {
+                      pt: '✦ Preencher tudo com IA (analisar imagem)',
+                      en: '✦ Auto-fill all fields with AI (inspect image)',
+                      fr: "✦ Tout remplir avec l'IA (analyser l'image)",
+                      es: '✦ Rellenar todo con IA (analizar imagen)',
+                    })
+              }
+              variant="spark"
+              size="sm"
+              loading={autoFillFromAssetMutation.isPending}
+              onPress={() => autoFillFromAssetMutation.mutate(firstAsset.id)}
+            />
             </View>
           ) : (
             <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
