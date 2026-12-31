@@ -790,6 +790,12 @@ export class ZyvoSocialApiClient {
     });
   }
 
+  deletePublication(publicationId: number): Promise<{ deleted: boolean; id: number }> {
+    return this.request<{ deleted: boolean; id: number }>(`/publications/${publicationId}`, {
+      method: 'DELETE',
+    });
+  }
+
   retryPublication(publicationId: number): Promise<{ data: SocialPublication }> {
     return this.request<{ data: SocialPublication }>(`/publications/${publicationId}/retry`, {
       method: 'POST',

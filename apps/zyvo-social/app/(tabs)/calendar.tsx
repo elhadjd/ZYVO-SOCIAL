@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  Trash2,
   XCircle,
 } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
@@ -59,6 +60,43 @@ export default function PublishingCalendarScreen() {
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
     },
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => apiClient.deletePublication(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+    },
+  });
+
+  const confirmDeletePublication = (id: number) => {
+    Alert.alert(
+      pickLang(language, {
+        pt: 'Eliminar publicação da lista?',
+        en: 'Delete publication from list?',
+        fr: 'Supprimer la publication de la liste ?',
+        es: '¿Eliminar publicación de la lista?',
+      }),
+      pickLang(language, {
+        pt: 'Esta ação remove o registo da tua lista de publicações no ZYVO Social.',
+        en: 'This removes the record from your publications list in ZYVO Social.',
+        fr: 'Cette action retire cet élément de votre liste de publications dans ZYVO Social.',
+        es: 'Esta acción elimina el registro de tu lista de publicaciones en ZYVO Social.',
+      }),
+      [
+        {
+          text: pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' }),
+          style: 'cancel',
+        },
+        {
+          text: pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' }),
+          style: 'destructive',
+          onPress: () => deleteMutation.mutate(id),
+        },
+      ]
+    );
+  };
 
   const allItems = calendarQuery.data?.data ?? [];
 
@@ -331,6 +369,15 @@ export default function PublishingCalendarScreen() {
                       onPress={() => cancelMutation.mutate(pub.id)}
                     />
                   ) : null}
+
+                  <Button
+                    label={pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' })}
+                    variant="secondary"
+                    size="sm"
+                    icon={<Trash2 size={14} color={colors.danger} />}
+                    loading={deleteMutation.isPending && deleteMutation.variables === pub.id}
+                    onPress={() => confirmDeletePublication(pub.id)}
+                  />
                 </View>
               </Card>
             );

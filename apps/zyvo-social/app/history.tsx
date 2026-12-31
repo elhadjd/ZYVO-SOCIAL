@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react-native';
+import { CheckCircle2, Clock, RefreshCw, Trash2, XCircle } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
 import { formatFriendlyDate } from '../src/components/OnboardingUI';
 import { Button, Card, PageHeader, Screen, StateView, StatusBadge } from '../src/components/ui';
@@ -10,6 +10,7 @@ import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { pickLang } from '../src/utils/formatters';
 
 export default function PublicationHistoryScreen() {
   const router = useRouter();
@@ -31,10 +32,44 @@ export default function PublicationHistoryScreen() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => apiClient.deletePublication(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
+    },
+  });
+
+  const confirmDelete = (id: number) => {
+    Alert.alert(
+      pickLang(language, {
+        pt: 'Eliminar publicação da lista?',
+        en: 'Delete publication from list?',
+        fr: 'Supprimer la publication de la liste ?',
+        es: '¿Eliminar publicación de la lista?',
+      }),
+      pickLang(language, {
+        pt: 'Esta ação remove o registo do teu histórico no ZYVO Social.',
+        en: 'This removes the record from your history in ZYVO Social.',
+        fr: 'Cette action retire cet élément de votre historique dans ZYVO Social.',
+        es: 'Esta acción elimina el registro de tu historial en ZYVO Social.',
+      }),
+      [
+        { text: pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' }), style: 'cancel' },
+        {
+          text: pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' }),
+          style: 'destructive',
+          onPress: () => deleteMutation.mutate(id),
+        },
+      ]
+    );
+  };
+
   const items = historyQuery.data?.data ?? [];
 
   return (
-    <Screen>
+    <Screen refreshing={historyQuery.isRefetching} onRefresh={() => void historyQuery.refetch()}>
       <PageHeader
         title={t.history.title}
         subtitle={language === 'pt' ? 'Registo confirmado pelas plataformas oficiais' : 'Platform-confirmed publication log'}
@@ -91,16 +126,26 @@ export default function PublicationHistoryScreen() {
               </Text>
             ) : null}
             {pub.last_error ? <Text style={[typography.caption, { color: colors.danger }]}>{pub.last_error}</Text> : null}
-            {pub.status === 'failed' ? (
+            <View style={styles.actionsRow}>
+              {pub.status === 'failed' ? (
+                <Button
+                  label={t.history.retry}
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw size={14} color={colors.textPrimary} />}
+                  loading={retryMutation.isPending}
+                  onPress={() => retryMutation.mutate(pub.id)}
+                />
+              ) : null}
               <Button
-                label={t.history.retry}
+                label={pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' })}
                 variant="secondary"
                 size="sm"
-                icon={<RefreshCw size={14} color={colors.textPrimary} />}
-                loading={retryMutation.isPending}
-                onPress={() => retryMutation.mutate(pub.id)}
+                icon={<Trash2 size={14} color={colors.danger} />}
+                loading={deleteMutation.isPending && deleteMutation.variables === pub.id}
+                onPress={() => confirmDelete(pub.id)}
               />
-            ) : null}
+            </View>
           </Card>
         ))
       )}
@@ -110,4 +155,5 @@ export default function PublicationHistoryScreen() {
 
 const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
 });
