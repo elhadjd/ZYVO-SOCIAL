@@ -261,10 +261,17 @@ export default function PublishingCalendarScreen() {
             const isScheduled = pub.status === 'scheduled' || pub.status === 'queued';
             const isFailed = pub.status === 'failed';
 
+            const isPublished = pub.status === 'published';
+
             return (
               <Card key={pub.id}>
                 <Pressable
-                  onPress={() => router.push({ pathname: '/editor', params: { id: String(pub.social_content_id) } })}
+                  onPress={() =>
+                    router.push({
+                      pathname: isPublished ? '/published-post' : '/editor',
+                      params: { id: String(pub.social_content_id) },
+                    })
+                  }
                   style={styles.timelineRow}
                 >
                   <View style={[styles.platformTile, { backgroundColor: meta.accentColor }]}>
@@ -356,7 +363,12 @@ export default function PublishingCalendarScreen() {
                     variant="secondary"
                     size="sm"
                     icon={<Edit3 size={14} color={colors.textPrimary} />}
-                    onPress={() => router.push({ pathname: '/editor', params: { id: String(pub.social_content_id) } })}
+                    onPress={() =>
+                      router.push({
+                        pathname: isPublished ? '/published-post' : '/editor',
+                        params: { id: String(pub.social_content_id) },
+                      })
+                    }
                   />
 
                   {isDraft || isScheduled ? (

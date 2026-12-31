@@ -91,6 +91,13 @@ export default function ContentEditorScreen() {
   useEffect(() => {
     const item = contentQuery.data?.data;
     if (!item) return;
+    const isAlreadyPublished =
+      item.status === 'published' ||
+      (item.publications ?? []).some((p) => p.status === 'published');
+    if (isAlreadyPublished && params.view !== 'results' && !batchResults) {
+      router.replace({ pathname: '/published-post', params: { id: String(item.id) } });
+      return;
+    }
     const rawTitle = (item.title ?? '').trim();
     const looksLikeFilename =
       /\.(jpe?g|png|webp|heic|gif|mp4|mov)$/i.test(rawTitle) ||

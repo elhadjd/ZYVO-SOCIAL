@@ -127,6 +127,19 @@ export default function PublicationHistoryScreen() {
             ) : null}
             {pub.last_error ? <Text style={[typography.caption, { color: colors.danger }]}>{pub.last_error}</Text> : null}
             <View style={styles.actionsRow}>
+              {pub.status === 'published' ? (
+                <Button
+                  label={pickLang(language, { pt: 'Editar', en: 'Edit', fr: 'Modifier', es: 'Editar' })}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/published-post',
+                      params: { id: String(pub.social_content_id) },
+                    })
+                  }
+                />
+              ) : null}
               {pub.status === 'failed' ? (
                 <Button
                   label={t.history.retry}

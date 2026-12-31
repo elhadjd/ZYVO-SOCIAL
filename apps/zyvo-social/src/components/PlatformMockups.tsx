@@ -1,13 +1,15 @@
-import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Bookmark,
+  Film,
   Globe,
   Heart,
   MapPin,
   MessageCircle,
   MoreHorizontal,
   Music2,
+  Play,
   Send,
   Share2,
   Star,
@@ -24,7 +26,18 @@ export interface PlatformMockupProps {
   caption: string;
   cta?: string | null;
   imageUri?: string | null;
+  mediaType?: 'image' | 'video';
+  videoUri?: string | null;
+  durationSeconds?: number | null;
+  onPlayVideo?: () => void;
   authHeaders?: Record<string, string>;
+}
+
+function formatDuration(sec?: number | null): string | null {
+  if (!sec || sec <= 0) return null;
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 export function PlatformMockup({
@@ -34,15 +47,116 @@ export function PlatformMockup({
   caption,
   cta,
   imageUri,
+  mediaType = 'image',
+  videoUri,
+  durationSeconds,
+  onPlayVideo,
   authHeaders,
 }: PlatformMockupProps) {
   const { colors } = useTheme();
+  const [posterError, setPosterError] = useState(false);
   const initial = (brandName || 'Z').charAt(0).toUpperCase();
+  const isVideo = mediaType === 'video';
+  const durationLabel = formatDuration(durationSeconds);
   const imgSource = imageUri
     ? authHeaders
       ? { uri: imageUri, headers: authHeaders }
       : { uri: imageUri }
     : null;
+
+  const renderMedia = (placeholderLabel: string, darkBg = true) => {
+    if (isVideo) {
+      if (Platform.OS === 'web' && videoUri) {
+        return React.createElement('video', {
+          src: videoUri,
+          poster: imageUri || undefined,
+          controls: true,
+          playsInline: true,
+          style: {
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            backgroundColor: '#09090F',
+          },
+        });
+      }
+
+      return (
+        <Pressable
+          onPress={onPlayVideo}
+          disabled={!onPlayVideo}
+          style={[styles.fillImage, { backgroundColor: '#0D0C18', justifyContent: 'center', alignItems: 'center' }]}
+        >
+          {imgSource && !posterError ? (
+            <Image
+              source={imgSource}
+              style={styles.fillImage}
+              resizeMode="cover"
+              onError={() => setPosterError(true)}
+            />
+          ) : (
+            <View style={{ alignItems: 'center', gap: 6 }}>
+              <Film size={32} color="rgba(255,255,255,0.65)" />
+            </View>
+          )}
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundColor: 'rgba(9, 9, 15, 0.34)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+            }}
+          >
+            <View
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                backgroundColor: 'rgba(15, 13, 28, 0.78)',
+                borderWidth: 1.5,
+                borderColor: 'rgba(255,255,255,0.35)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Play size={26} color="#FFFFFF" fill="#FFFFFF" style={{ marginLeft: 3 }} />
+            </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: 'rgba(9, 9, 15, 0.72)',
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                borderRadius: 999,
+              }}
+            >
+              <Film size={12} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                {durationLabel ? `VÍDEO · ${durationLabel}` : 'VER VÍDEO'}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+      );
+    }
+
+    if (imgSource) {
+      return <Image source={imgSource} style={styles.fillImage} resizeMode="cover" />;
+    }
+
+    return (
+      <View style={[styles.placeholderMedia, { backgroundColor: darkBg ? colors.navy : colors.surfaceSubtle }]}>
+        <Text style={{ color: darkBg ? '#FAF9F6' : colors.textMuted, fontWeight: '600' }}>{placeholderLabel}</Text>
+      </View>
+    );
+  };
 
   if (platform === 'instagram_professional') {
     return (
@@ -55,20 +169,14 @@ export function PlatformMockup({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.igHandle, { color: colors.textPrimary }]}>{handle.replace(/^@/, '')}</Text>
-            <Text style={[typography.micro, { color: colors.textMuted }]}>Sponsored · {brandName}</Text>
+            <Text style={[typography.micro, { color: colors.textMuted }]}>
+              {isVideo ? `Reels · ${brandName}` : `Sponsored · ${brandName}`}
+            </Text>
           </View>
           <MoreHorizontal size={18} color={colors.textSecondary} />
         </View>
 
-        <View style={styles.igMediaBox}>
-          {imgSource ? (
-            <Image source={imgSource} style={styles.fillImage} resizeMode="cover" />
-          ) : (
-            <View style={[styles.placeholderMedia, { backgroundColor: colors.navy }]}>
-              <Text style={{ color: '#FAF9F6', fontWeight: '600' }}>4:5 Visual Asset</Text>
-            </View>
-          )}
-        </View>
+        <View style={styles.igMediaBox}>{renderMedia('4:5 Visual Asset', true)}</View>
 
         <View style={styles.igActions}>
           <View style={styles.rowGap}>
@@ -115,15 +223,7 @@ export function PlatformMockup({
           {caption}
         </Text>
 
-        <View style={styles.fbMediaBox}>
-          {imgSource ? (
-            <Image source={imgSource} style={styles.fillImage} resizeMode="cover" />
-          ) : (
-            <View style={[styles.placeholderMedia, { backgroundColor: colors.surfaceSubtle }]}>
-              <Text style={{ color: colors.textMuted }}>Post Visual</Text>
-            </View>
-          )}
-        </View>
+        <View style={styles.fbMediaBox}>{renderMedia('Post Visual', false)}</View>
 
         {cta ? (
           <View style={[styles.fbCtaStrip, { backgroundColor: colors.surfaceSubtle }]}>
@@ -173,15 +273,7 @@ export function PlatformMockup({
           </View>
         </View>
 
-        <View style={styles.gbpMediaBox}>
-          {imgSource ? (
-            <Image source={imgSource} style={styles.fillImage} resizeMode="cover" />
-          ) : (
-            <View style={[styles.placeholderMedia, { backgroundColor: colors.surfaceSubtle }]}>
-              <Text style={{ color: colors.textMuted }}>Business Photo</Text>
-            </View>
-          )}
-        </View>
+        <View style={styles.gbpMediaBox}>{renderMedia('Business Photo', false)}</View>
 
         <View style={{ padding: spacing.md, gap: spacing.sm }}>
           <Text style={[typography.micro, { color: '#1A73E8' }]}>NOVIDADE LOCAL</Text>
@@ -197,19 +289,15 @@ export function PlatformMockup({
   // TikTok 9:16 Vertical Full-Bleed Preview
   return (
     <View style={styles.tiktokFrame}>
-      {imgSource ? (
-        <Image source={imgSource} style={styles.fillImage} resizeMode="cover" />
-      ) : (
-        <View style={[styles.fillImage, { backgroundColor: '#121216' }]} />
-      )}
+      {renderMedia('TikTok 9:16', true)}
 
-      <View style={styles.tiktokOverlay} />
+      <View style={styles.tiktokOverlay} pointerEvents="none" />
 
-      <View style={styles.tiktokTopPill}>
+      <View style={styles.tiktokTopPill} pointerEvents="none">
         <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>Para Ti · TikTok 9:16</Text>
       </View>
 
-      <View style={styles.tiktokRightRail}>
+      <View style={styles.tiktokRightRail} pointerEvents="none">
         <View style={styles.tiktokAvatar}>
           <Text style={styles.avatarLetter}>{initial}</Text>
         </View>
@@ -227,7 +315,7 @@ export function PlatformMockup({
         </View>
       </View>
 
-      <View style={styles.tiktokBottom}>
+      <View style={styles.tiktokBottom} pointerEvents="none">
         <Text style={styles.tiktokHandle}>{handle.startsWith('@') ? handle : `@${handle}`}</Text>
         <Text style={styles.tiktokCaption} numberOfLines={3}>
           {caption}

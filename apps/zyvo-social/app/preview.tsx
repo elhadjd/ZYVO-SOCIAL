@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CheckCircle2, AlertCircle } from 'lucide-react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { CheckCircle2, AlertCircle, Play } from 'lucide-react-native';
 import { PLATFORM_META, type SocialPlatform } from '@zyvo/social-contracts';
 import { PlatformMockup } from '../src/components/PlatformMockups';
 import { Button, Card, Chip, PageHeader, Screen, StateView, StatusBadge } from '../src/components/ui';
@@ -10,6 +11,7 @@ import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { pickLang } from '../src/utils/formatters';
 
 const PLATFORMS: SocialPlatform[] = [
   'instagram_professional',
@@ -84,17 +86,31 @@ export default function PlatformPreviewScreen() {
   }
 
   const current = previewQuery.data.previews[selectedPlatform];
+  const contentData = contentQuery.data?.data;
   const captionText =
     (current?.formatted_payload.caption as string | undefined) ||
     (current?.formatted_payload.message as string | undefined) ||
     (current?.formatted_payload.summary as string | undefined) ||
-    contentQuery.data?.data.body ||
+    contentData?.body ||
     '';
 
-  const firstAsset = contentQuery.data?.data.assets?.[0];
+  const firstAsset = contentData?.assets?.[0] as
+    | (NonNullable<NonNullable<typeof contentData>['assets']>[number] & {
+        signed_url?: string;
+        signed_player_url?: string;
+      })
+    | undefined;
+  const isVideo = firstAsset?.asset_type === 'video';
   const imageUri = firstAsset
-    ? apiClient.getAssetFileUrl(firstAsset.id)
+    ? isVideo
+      ? apiClient.getAssetThumbUrl(firstAsset.id)
+      : apiClient.getAssetFileUrl(firstAsset.id)
     : (current?.formatted_payload.image_url as string | undefined) || undefined;
+  const videoStreamUrl = isVideo ? firstAsset?.signed_url || apiClient.getAssetFileUrl(firstAsset.id) : null;
+  const videoPlayerUrl = isVideo ? firstAsset?.signed_player_url || firstAsset?.signed_url || null : null;
+  const isPublished =
+    contentData?.status === 'published' ||
+    (contentData?.publications ?? []).some((p) => p.status === 'published');
 
   return (
     <Screen>
@@ -122,16 +138,35 @@ export default function PlatformPreviewScreen() {
         ))}
       </View>
 
-      {/* Authentic Native Platform Visual Mockup */}
+      {/* Authentic Native Platform Visual Mockup (supports both images & real video playback) */}
       <PlatformMockup
         platform={selectedPlatform}
         brandName={company?.name || 'ZYVO Social'}
         handle={`@${(company?.name || 'zyvosocial').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'zyvosocial'}`}
         caption={captionText}
-        cta={contentQuery.data?.data.call_to_action}
+        cta={contentData?.call_to_action}
         imageUri={imageUri}
+        mediaType={isVideo ? 'video' : 'image'}
+        videoUri={videoStreamUrl}
+        durationSeconds={firstAsset?.duration_seconds}
+        onPlayVideo={videoPlayerUrl ? () => void WebBrowser.openBrowserAsync(videoPlayerUrl) : undefined}
         authHeaders={token ? { Authorization: `Bearer ${token}` } : undefined}
       />
+
+      {isVideo && videoPlayerUrl ? (
+        <Button
+          label={pickLang(language, {
+            pt: 'Reproduzir vídeo em ecrã inteiro',
+            en: 'Play full video preview',
+            fr: 'Lire la vidéo en plein écran',
+            es: 'Reproducir vídeo completo',
+          })}
+          variant="primary"
+          size="md"
+          icon={<Play size={16} color="#FFFFFF" fill="#FFFFFF" />}
+          onPress={() => void WebBrowser.openBrowserAsync(videoPlayerUrl)}
+        />
+      ) : null}
 
       {/* Validation Status Card */}
       {current ? (
@@ -152,10 +187,26 @@ export default function PlatformPreviewScreen() {
             </Text>
           ))}
           <Button
-            label={language === 'pt' ? 'Editar esta versão' : 'Edit this adaptation'}
+            label={
+              isPublished
+                ? pickLang(language, {
+                    pt: 'Editar publicação publicada',
+                    en: 'Edit published post',
+                    fr: 'Modifier la publication',
+                    es: 'Editar publicación publicada',
+                  })
+                : language === 'pt'
+                  ? 'Editar esta versão'
+                  : 'Edit this adaptation'
+            }
             variant="secondary"
             size="sm"
-            onPress={() => router.push({ pathname: '/editor', params: { id: String(contentId) } })}
+            onPress={() =>
+              router.push({
+                pathname: isPublished ? '/published-post' : '/editor',
+                params: { id: String(contentId) },
+              })
+            }
           />
         </Card>
       ) : null}

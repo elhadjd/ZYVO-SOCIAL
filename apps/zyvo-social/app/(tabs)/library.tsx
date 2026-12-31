@@ -679,10 +679,19 @@ export default function SmartMediaLibraryScreen() {
               const firstAsset = item.assets?.[0];
               const thumbFailed = firstAsset ? Boolean(failedThumbs[firstAsset.id]) : true;
 
+              const isPublished =
+                item.status === 'published' ||
+                (item.publications ?? []).some((p) => p.status === 'published');
+
               return (
                 <Pressable
                   key={item.id}
-                  onPress={() => router.push({ pathname: '/editor', params: { id: String(item.id) } })}
+                  onPress={() =>
+                    router.push({
+                      pathname: isPublished ? '/published-post' : '/editor',
+                      params: { id: String(item.id) },
+                    })
+                  }
                   style={[styles.postCard, { backgroundColor: colors.surface }, !isDark && shadows.card]}
                 >
                   <View style={[styles.postThumb, { backgroundColor: colors.surfaceSubtle }]}>

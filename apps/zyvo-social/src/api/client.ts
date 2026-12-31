@@ -542,9 +542,26 @@ export class ZyvoSocialApiClient {
     payload: Partial<Pick<SocialContent, 'title' | 'body' | 'hashtags' | 'call_to_action' | 'platform' | 'content_format' | 'status'>> & {
       platform_adaptations?: Partial<Record<SocialPlatform, PlatformAdaptation>>;
       asset_ids?: number[];
+      sync_published?: boolean;
     }
-  ): Promise<{ data: SocialContent }> {
-    return this.request<{ data: SocialContent }>(`/contents/${id}`, {
+  ): Promise<{
+    data: SocialContent;
+    channel_sync?: {
+      total: number;
+      updated: number;
+      unsupported: number;
+      failed: number;
+      results: Array<{
+        publication_id: number;
+        social_account_id: number;
+        account_name: string;
+        platform: SocialPlatform;
+        status: 'updated' | 'unsupported' | 'failed';
+        message: string;
+      }>;
+    } | null;
+  }> {
+    return this.request(`/contents/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
