@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Clock,
   Eye,
   Film,
+  Play,
   RefreshCw,
   Send,
   Sparkles,
@@ -465,11 +467,18 @@ export default function ContentEditorScreen() {
             </Text>
           </View>
 
-          {/* Fast Cached Thumbnail Preview of Attached Media */}
+          {/* Fast Cached Thumbnail / Video Preview of Attached Media */}
           {firstAsset && token ? (
             <View style={{ gap: 10 }}>
             <View style={[styles.heroMedia, { backgroundColor: colors.navy }]}>
-              {!thumbFailed ? (
+              {isVideoAsset && Platform.OS === 'web' && firstAsset.signed_url ? (
+                React.createElement('video', {
+                  src: firstAsset.signed_url,
+                  controls: true,
+                  playsInline: true,
+                  style: { width: '100%', height: '100%', objectFit: 'cover', backgroundColor: '#000' },
+                })
+              ) : !thumbFailed ? (
                 <Image
                   source={{ uri: apiClient.getAssetThumbUrl(firstAsset.id), headers: { Authorization: `Bearer ${token}` } }}
                   style={styles.fillImg}
@@ -484,6 +493,31 @@ export default function ContentEditorScreen() {
                   </Text>
                 </View>
               )}
+              {isVideoAsset && !(Platform.OS === 'web' && firstAsset.signed_url) ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={pickLang(language, { pt: 'Reproduzir vídeo', en: 'Play video', fr: 'Lire la vidéo', es: 'Reproducir vídeo' })}
+                  onPress={() => {
+                    const url = firstAsset.signed_player_url || firstAsset.signed_url;
+                    if (url) {
+                      void WebBrowser.openBrowserAsync(url);
+                    }
+                  }}
+                  style={styles.videoPlayOverlay}
+                >
+                  <View style={styles.videoPlayPill}>
+                    <Play size={18} color="#FFFFFF" fill="#FFFFFF" />
+                    <Text style={styles.videoPlayText}>
+                      {pickLang(language, {
+                        pt: 'Reproduzir vídeo',
+                        en: 'Play video',
+                        fr: 'Lire la vidéo',
+                        es: 'Reproducir vídeo',
+                      })}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
               {contentId && !isVideoAsset ? (
                 <Pressable onPress={() => regenImageMutation.mutate()} style={styles.regenBtn}>
                   <RefreshCw size={13} color="#FFFFFF" />
@@ -959,6 +993,32 @@ const styles = StyleSheet.create({
   },
   fillImg: { width: '100%', height: '100%' },
   mediaPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  videoPlayOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(9, 9, 15, 0.34)',
+  },
+  videoPlayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(18, 18, 28, 0.86)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  videoPlayText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   regenBtn: {
     position: 'absolute',
     right: 12,

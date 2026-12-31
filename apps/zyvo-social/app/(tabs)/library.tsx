@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import {
   ArrowLeft,
   ChevronDown,
@@ -294,9 +295,16 @@ export default function SmartMediaLibraryScreen() {
           onCancel={() => setConfirmDelete(null)}
         />
 
-        {/* Fast Preview */}
+        {/* Fast Preview / Video Player */}
         <View style={[styles.detailMediaBox, { backgroundColor: colors.navy }]}>
-          {!thumbFailed && thumbSource(activeAsset.id) ? (
+          {isVideo && Platform.OS === 'web' && activeAsset.signed_url ? (
+            React.createElement('video', {
+              src: activeAsset.signed_url,
+              controls: true,
+              playsInline: true,
+              style: { width: '100%', height: '100%', objectFit: 'cover', backgroundColor: '#000' },
+            })
+          ) : !thumbFailed && thumbSource(activeAsset.id) ? (
             <Image
               source={thumbSource(activeAsset.id)}
               style={styles.detailHeroImg}
@@ -311,10 +319,20 @@ export default function SmartMediaLibraryScreen() {
               </Text>
             </View>
           )}
-          {isVideo ? (
-            <View style={styles.videoPlayOverlay}>
+          {isVideo && !(Platform.OS === 'web' && activeAsset.signed_url) ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pickLang(language, { pt: 'Reproduzir vídeo', en: 'Play video', fr: 'Lire la vidéo', es: 'Reproducir vídeo' })}
+              onPress={() => {
+                const url = activeAsset.signed_player_url || activeAsset.signed_url;
+                if (url) {
+                  void WebBrowser.openBrowserAsync(url);
+                }
+              }}
+              style={styles.videoPlayOverlay}
+            >
               <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
-            </View>
+            </Pressable>
           ) : null}
         </View>
 

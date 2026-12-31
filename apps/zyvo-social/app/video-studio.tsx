@@ -896,11 +896,11 @@ export default function VideoStudioScreen() {
                         {primaryOut.filename} · {safeNum(primaryOut.duration_seconds).toFixed(1)}s · {safeNum(primaryOut.fps).toFixed(0)} fps · {sizeMb} MB · Áudio {primaryOut.has_audio ? 'OK' : 'Sem áudio'}
                       </Text>
                       <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
-                        {primaryOut.preview_url ? (
+                        {(primaryOut.player_url || primaryOut.preview_url) ? (
                           <Button
                             label="Reproduzir Vídeo Editado"
                             icon={<Play size={16} color="#FFFFFF" />}
-                            onPress={() => void WebBrowser.openBrowserAsync(primaryOut.preview_url!)}
+                            onPress={() => void WebBrowser.openBrowserAsync((primaryOut.player_url || primaryOut.preview_url)!)}
                           />
                         ) : null}
                         {primaryOut.download_url ? (
@@ -986,13 +986,13 @@ export default function VideoStudioScreen() {
                           {out.width}×{out.height} · {safeNum(out.duration_seconds).toFixed(1)}s · {safeNum(out.fps).toFixed(0)}fps · {sizeMb} MB · Áudio {out.has_audio ? 'OK' : 'Sem áudio'}
                         </Text>
                         <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: 4 }}>
-                          {out.preview_url ? (
+                          {(out.player_url || out.preview_url) ? (
                             <View style={{ flex: 1 }}>
                               <Button
                                 size="sm"
                                 label="Reproduzir"
                                 icon={<Play size={14} color="#FFFFFF" />}
-                                onPress={() => void WebBrowser.openBrowserAsync(out.preview_url!)}
+                                onPress={() => void WebBrowser.openBrowserAsync((out.player_url || out.preview_url)!)}
                               />
                             </View>
                           ) : null}

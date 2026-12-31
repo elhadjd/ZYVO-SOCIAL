@@ -170,6 +170,8 @@ export interface SocialContentAsset {
   caption_tracks?: Array<{ start: number; end: number; text: string }> | null;
   edit_metadata?: Record<string, unknown> | null;
   export_status: 'ready' | 'pending' | 'processing' | 'failed' | 'not_implemented';
+  signed_url?: string | null;
+  signed_player_url?: string | null;
   created_at: string;
 }
 
@@ -1006,6 +1008,7 @@ export interface VideoOutputRecord {
   quality_passed: boolean;
   quality_checks?: Record<string, unknown> | null;
   preview_url?: string | null;
+  player_url?: string | null;
   download_url?: string | null;
 }
 
