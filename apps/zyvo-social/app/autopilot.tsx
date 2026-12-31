@@ -23,7 +23,6 @@ import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
 import { pickLang } from '../src/utils/formatters';
 
-type FrequencyPreset = '1_per_day' | '2_per_day' | '3_per_week' | '5_per_week' | 'custom';
 type ContentSource = 'company_and_products' | 'include_my_media' | 'ai_decides';
 type PublishMode = 'approval' | 'automatic';
 
@@ -40,15 +39,13 @@ export default function AutopilotScreen() {
   const { language } = useAuthStore();
   const { colors } = useTheme();
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [editingWizard, setEditingWizard] = useState(false);
 
   const [selectedPlatforms, setSelectedPlatforms] = useState<SocialPlatform[]>([
     'instagram_professional',
     'facebook_page',
   ]);
-  const [frequencyPreset, setFrequencyPreset] = useState<FrequencyPreset>('1_per_day');
-  const [customPostsPerWeek, setCustomPostsPerWeek] = useState(4);
   const [contentSource, setContentSource] = useState<ContentSource>('company_and_products');
   const [publishMode, setPublishMode] = useState<PublishMode>('approval');
   const [confirmAutoConsent, setConfirmAutoConsent] = useState(false);
@@ -60,6 +57,7 @@ export default function AutopilotScreen() {
     scheduled_count: number;
     next_publication_at: string | null;
     publish_mode: PublishMode;
+    daily_posts_limit?: number;
     posts_per_week: number;
     active_platforms: SocialPlatform[];
   } | null>(null);
@@ -76,26 +74,34 @@ export default function AutopilotScreen() {
     queryFn: () => apiClient.getAccounts(),
   });
 
+  const subscriptionQuery = useQuery({
+    queryKey: ['social-daily-subscription'],
+    queryFn: () => apiClient.getDailySubscription(),
+  });
+
   const setting = autopilotQuery.data?.data;
   const accounts = accountsQuery.data?.accounts ?? [];
+  const activeSubscription = subscriptionQuery.data?.data?.subscription ?? null;
+  const hasActiveSubscription = Boolean(
+    activeSubscription && activeSubscription.status === 'active'
+  );
+  const subscriptionDailyPosts = Math.max(
+    1,
+    activeSubscription?.daily_posts_limit ??
+      (setting?.posts_per_week ? Math.max(1, Math.round(setting.posts_per_week / 7)) : 1)
+  );
 
   useEffect(() => {
     if (!setting) return;
     if (setting.target_platforms?.length) {
       setSelectedPlatforms(setting.target_platforms);
     }
-    if (setting.posts_per_week === 7) setFrequencyPreset('1_per_day');
-    else if (setting.posts_per_week === 14) setFrequencyPreset('2_per_day');
-    else if (setting.posts_per_week === 3) setFrequencyPreset('3_per_week');
-    else if (setting.posts_per_week === 5) setFrequencyPreset('5_per_week');
-    else if (setting.posts_per_week) {
-      setFrequencyPreset('custom');
-      setCustomPostsPerWeek(setting.posts_per_week);
-    }
   }, [setting]);
 
   const activateMutation = useMutation({
     mutationFn: () => {
+      setErrorMsg(null);
+      setNeedsCredits(false);
       const matchingAccountIds = accounts
         .filter((a) => selectedPlatforms.includes(a.platform))
         .map((a) => a.id);
@@ -103,8 +109,7 @@ export default function AutopilotScreen() {
       return apiClient.activateAutopilot({
         target_platforms: selectedPlatforms,
         target_account_ids: matchingAccountIds.length > 0 ? matchingAccountIds : undefined,
-        frequency_preset: frequencyPreset,
-        posts_per_week: frequencyPreset === 'custom' ? customPostsPerWeek : undefined,
+        frequency_preset: 'subscription',
         content_source: contentSource,
         publish_mode: publishMode,
         confirm_autonomous_consent: publishMode === 'automatic' ? confirmAutoConsent : false,
@@ -128,10 +133,10 @@ export default function AutopilotScreen() {
         setNeedsCredits(true);
         setErrorMsg(
           pickLang(language, {
-            pt: 'Precisa de créditos de IA disponíveis para preparar a semana de conteúdos.',
-            en: 'You need available AI credits to prepare your weekly content.',
-            fr: 'Vous avez besoin de crédits IA pour préparer votre semaine de contenus.',
-            es: 'Necesitas créditos de IA disponibles para preparar tu semana de contenido.',
+            pt: 'Ative o seu plano diário ou verifique os créditos de IA para ativar a automatização.',
+            en: 'Activate your daily plan or check AI credits to start automation.',
+            fr: 'Activez votre forfait quotidien pour démarrer l’automatisation.',
+            es: 'Activa tu plan diario para iniciar la automatización.',
           })
         );
         return;
@@ -166,46 +171,20 @@ export default function AutopilotScreen() {
     );
   };
 
-  const frequencyLabel = (preset: FrequencyPreset, count?: number) => {
-    if (preset === '1_per_day') {
-      return pickLang(language, {
-        pt: '1 publicação por dia',
-        en: '1 post per day',
-        fr: '1 publication par jour',
-        es: '1 publicación por día',
-      });
-    }
-    if (preset === '2_per_day') {
-      return pickLang(language, {
-        pt: '2 publicações por dia',
-        en: '2 posts per day',
-        fr: '2 publications par jour',
-        es: '2 publicaciones por día',
-      });
-    }
-    if (preset === '3_per_week') {
-      return pickLang(language, {
-        pt: '3 publicações por semana',
-        en: '3 posts per week',
-        fr: '3 publications par semaine',
-        es: '3 publicaciones por semana',
-      });
-    }
-    if (preset === '5_per_week') {
-      return pickLang(language, {
-        pt: '5 publicações por semana',
-        en: '5 posts per week',
-        fr: '5 publications par semaine',
-        es: '5 publicaciones por semana',
-      });
-    }
-    return pickLang(language, {
-      pt: `${count ?? customPostsPerWeek} publicações por semana`,
-      en: `${count ?? customPostsPerWeek} posts per week`,
-      fr: `${count ?? customPostsPerWeek} publications par semaine`,
-      es: `${count ?? customPostsPerWeek} publicaciones por semana`,
-    });
-  };
+  const dailyPlanLabel = (dailyCount: number) =>
+    dailyCount === 1
+      ? pickLang(language, {
+          pt: '1 publicação por dia',
+          en: '1 post per day',
+          fr: '1 publication par jour',
+          es: '1 publicación por día',
+        })
+      : pickLang(language, {
+          pt: `${dailyCount} publicações por dia`,
+          en: `${dailyCount} posts per day`,
+          fr: `${dailyCount} publications par jour`,
+          es: `${dailyCount} publicaciones por día`,
+        });
 
   if (autopilotQuery.isLoading) {
     return (
@@ -220,7 +199,7 @@ export default function AutopilotScreen() {
   // ACTIVE SUMMARY VIEW
   if (showActiveSummary) {
     const activePlatforms = activationSummary?.active_platforms ?? setting?.target_platforms ?? [];
-    const postsPerWeek = activationSummary?.posts_per_week ?? setting?.posts_per_week ?? 7;
+    const dailyPosts = activationSummary?.daily_posts_limit ?? subscriptionDailyPosts;
     const isPaused = Boolean(setting?.paused);
     const isRefreshing = autopilotQuery.isRefetching || accountsQuery.isRefetching;
     const handleRefresh = () => {
@@ -295,15 +274,10 @@ export default function AutopilotScreen() {
 
           <View style={styles.summaryRow}>
             <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              {pickLang(language, { pt: 'Frequência', en: 'Frequency', fr: 'Fréquence', es: 'Frecuencia' })}
+              {pickLang(language, { pt: 'Frequência (do plano)', en: 'Frequency (from plan)', fr: 'Fréquence (du forfait)', es: 'Frecuencia (del plan)' })}
             </Text>
             <Text style={[typography.h3, { color: colors.textPrimary }]}>
-              {pickLang(language, {
-                pt: `${postsPerWeek} / semana`,
-                en: `${postsPerWeek} / week`,
-                fr: `${postsPerWeek} / semaine`,
-                es: `${postsPerWeek} / semana`,
-              })}
+              {dailyPlanLabel(dailyPosts)}
             </Text>
           </View>
 
@@ -371,14 +345,14 @@ export default function AutopilotScreen() {
     );
   }
 
-  // 5-STEP GUIDED WIZARD
+  // 4-STEP GUIDED WIZARD (frequency comes automatically from active Daily Subscription)
   return (
     <Screen>
       {/* Top Bar + Step Indicator */}
       <View style={styles.headerRow}>
         <Pressable
           onPress={() => {
-            if (step > 1) setStep((s) => (s - 1) as 1 | 2 | 3 | 4 | 5);
+            if (step > 1) setStep((s) => (s - 1) as 1 | 2 | 3 | 4);
             else if (setting?.enabled) setEditingWizard(false);
             else router.back();
           }}
@@ -389,14 +363,14 @@ export default function AutopilotScreen() {
         <View style={{ flex: 1 }}>
           <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]}>
             {pickLang(language, {
-              pt: `PASSO ${step} DE 5`,
-              en: `STEP ${step} OF 5`,
-              fr: `ÉTAPE ${step} SUR 5`,
-              es: `PASO ${step} DE 5`,
+              pt: `PASSO ${step} DE 4`,
+              en: `STEP ${step} OF 4`,
+              fr: `ÉTAPE ${step} SUR 4`,
+              es: `PASO ${step} DE 4`,
             })}
           </Text>
           <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-            <View style={[styles.progressFill, { backgroundColor: colors.accent, width: `${(step / 5) * 100}%` }]} />
+            <View style={[styles.progressFill, { backgroundColor: colors.accent, width: `${(step / 4) * 100}%` }]} />
           </View>
         </View>
       </View>
@@ -493,120 +467,8 @@ export default function AutopilotScreen() {
         </View>
       ) : null}
 
-      {/* STEP 2 — FREQUÊNCIA */}
+      {/* STEP 2 — CONTEÚDO */}
       {step === 2 ? (
-        <View style={styles.stepBody}>
-          <Text style={[typography.h1, { color: colors.textPrimary }]}>
-            {pickLang(language, {
-              pt: 'Com que frequência publicar?',
-              en: 'How often should we publish?',
-              fr: 'À quelle fréquence publier ?',
-              es: '¿Con qué frecuencia publicar?',
-            })}
-          </Text>
-          <Text style={[typography.body, { color: colors.textSecondary }]}>
-            {pickLang(language, {
-              pt: 'Escolha o ritmo ideal para o seu negócio.',
-              en: 'Pick the ideal pace for your business.',
-              fr: 'Choisissez le rythme idéal pour votre entreprise.',
-              es: 'Elige el ritmo ideal para tu negocio.',
-            })}
-          </Text>
-
-          <View style={styles.optionsList}>
-            {(['1_per_day', '2_per_day', '3_per_week', '5_per_week', 'custom'] as FrequencyPreset[]).map((preset) => {
-              const selected = frequencyPreset === preset;
-              return (
-                <Pressable
-                  key={preset}
-                  onPress={() => setFrequencyPreset(preset)}
-                  style={[
-                    styles.optionCard,
-                    {
-                      backgroundColor: selected ? colors.accentSoft : colors.surface,
-                      borderColor: selected ? colors.accent : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                      {preset === 'custom'
-                        ? pickLang(language, {
-                            pt: 'Personalizar frequência',
-                            en: 'Customize frequency',
-                            fr: 'Personnaliser la fréquence',
-                            es: 'Personalizar frecuencia',
-                          })
-                        : frequencyLabel(preset)}
-                    </Text>
-                    {preset === '1_per_day' ? (
-                      <Text style={[typography.caption, { color: colors.accent, marginTop: 2, fontWeight: '600' }]}>
-                        {pickLang(language, {
-                          pt: 'Mais popular · 7 publicações por semana',
-                          en: 'Most popular · 7 posts per week',
-                          fr: 'Le plus populaire · 7 posts par semaine',
-                          es: 'Más popular · 7 publicaciones por semana',
-                        })}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <View
-                    style={[
-                      styles.checkCircle,
-                      {
-                        backgroundColor: selected ? colors.accent : 'transparent',
-                        borderColor: selected ? colors.accent : colors.borderStrong,
-                      },
-                    ]}
-                  >
-                    {selected ? <Check size={14} color="#FFFFFF" /> : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {frequencyPreset === 'custom' ? (
-            <Card>
-              <View style={styles.stepperRow}>
-                <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '600' }]}>
-                  {pickLang(language, {
-                    pt: 'Publicações por semana',
-                    en: 'Posts per week',
-                    fr: 'Publications par semaine',
-                    es: 'Publicaciones por semana',
-                  })}
-                </Text>
-                <View style={styles.stepperControls}>
-                  <Pressable
-                    onPress={() => setCustomPostsPerWeek((v) => Math.max(1, v - 1))}
-                    style={[styles.stepBtn, { borderColor: colors.borderStrong }]}
-                  >
-                    <Text style={[typography.h3, { color: colors.textPrimary }]}>−</Text>
-                  </Pressable>
-                  <Text style={[typography.h2, { color: colors.accent, minWidth: 28, textAlign: 'center' }]}>
-                    {customPostsPerWeek}
-                  </Text>
-                  <Pressable
-                    onPress={() => setCustomPostsPerWeek((v) => Math.min(14, v + 1))}
-                    style={[styles.stepBtn, { borderColor: colors.borderStrong }]}
-                  >
-                    <Text style={[typography.h3, { color: colors.textPrimary }]}>+</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </Card>
-          ) : null}
-
-          <Button
-            label={pickLang(language, { pt: 'Continuar', en: 'Continue', fr: 'Continuer', es: 'Continuar' })}
-            onPress={() => setStep(3)}
-          />
-        </View>
-      ) : null}
-
-      {/* STEP 3 — CONTEÚDO */}
-      {step === 3 ? (
         <View style={styles.stepBody}>
           <Text style={[typography.h1, { color: colors.textPrimary }]}>
             {pickLang(language, {
@@ -712,13 +574,13 @@ export default function AutopilotScreen() {
 
           <Button
             label={pickLang(language, { pt: 'Continuar', en: 'Continue', fr: 'Continuer', es: 'Continuar' })}
-            onPress={() => setStep(4)}
+            onPress={() => setStep(3)}
           />
         </View>
       ) : null}
 
-      {/* STEP 4 — PUBLICAÇÃO */}
-      {step === 4 ? (
+      {/* STEP 3 — PUBLICAÇÃO */}
+      {step === 3 ? (
         <View style={styles.stepBody}>
           <Text style={[typography.h1, { color: colors.textPrimary }]}>
             {pickLang(language, {
@@ -859,13 +721,13 @@ export default function AutopilotScreen() {
           <Button
             label={pickLang(language, { pt: 'Continuar', en: 'Continue', fr: 'Continuer', es: 'Continuar' })}
             disabled={publishMode === 'automatic' && !confirmAutoConsent}
-            onPress={() => setStep(5)}
+            onPress={() => setStep(4)}
           />
         </View>
       ) : null}
 
-      {/* STEP 5 — ATIVAR */}
-      {step === 5 ? (
+      {/* STEP 4 — ATIVAR */}
+      {step === 4 ? (
         <View style={styles.stepBody}>
           <Text style={[typography.h1, { color: colors.textPrimary }]}>
             {pickLang(language, {
@@ -877,10 +739,10 @@ export default function AutopilotScreen() {
           </Text>
           <Text style={[typography.body, { color: colors.textSecondary }]}>
             {pickLang(language, {
-              pt: 'A IA vai preparar imediatamente a sua primeira semana de publicações.',
-              en: 'AI will immediately prepare your first week of publications.',
-              fr: "L'IA va préparer immédiatement votre première semaine de publications.",
-              es: 'La IA preparará de inmediato tu primera semana de publicaciones.',
+              pt: 'A IA vai preparar imediatamente as suas primeiras publicações conforme o seu plano ativo.',
+              en: 'AI will immediately prepare your first posts according to your active plan.',
+              fr: "L'IA va préparer immédiatement vos premières publications selon votre forfait actif.",
+              es: 'La IA preparará de inmediato tus primeras publicaciones según tu plan activo.',
             })}
           </Text>
 
@@ -895,11 +757,22 @@ export default function AutopilotScreen() {
             </View>
             <View style={styles.summaryRow}>
               <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                {pickLang(language, { pt: 'Frequência', en: 'Frequency', fr: 'Fréquence', es: 'Frecuencia' })}
+                {pickLang(language, { pt: 'Plano diário', en: 'Daily plan', fr: 'Forfait quotidien', es: 'Plan diario' })}
               </Text>
-              <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
-                {frequencyLabel(frequencyPreset)}
-              </Text>
+              <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
+                  {hasActiveSubscription
+                    ? dailyPlanLabel(subscriptionDailyPosts)
+                    : pickLang(language, { pt: 'Sem plano ativo', en: 'No active plan', fr: 'Aucun forfait actif', es: 'Sin plan activo' })}
+                </Text>
+                <Pressable onPress={() => router.push('/subscription')}>
+                  <Text style={[typography.micro, { color: colors.accent, fontWeight: '700' }]}>
+                    {hasActiveSubscription
+                      ? pickLang(language, { pt: 'Alterar subscrição →', en: 'Change plan →', fr: 'Changer de forfait →', es: 'Cambiar plan →' })
+                      : pickLang(language, { pt: 'Ativar plano diário →', en: 'Activate daily plan →', fr: 'Activer un forfait →', es: 'Activar plan diario →' })}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
             <View style={styles.summaryRow}>
               <Text style={[typography.caption, { color: colors.textSecondary }]}>
@@ -908,7 +781,7 @@ export default function AutopilotScreen() {
               <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700' }]}>
                 {publishMode === 'automatic'
                   ? pickLang(language, { pt: 'Automática', en: 'Automatic', fr: 'Automatique', es: 'Automática' })
-                  : pickLang(language, { pt: '1.ª semana para aprovação', en: '1st week for approval', fr: '1re semaine à approuver', es: '1.ª semana para aprobar' })}
+                  : pickLang(language, { pt: 'Para minha aprovação', en: 'For my approval', fr: 'Pour mon approbation', es: 'Para mi aprobación' })}
               </Text>
             </View>
           </Card>
@@ -919,34 +792,58 @@ export default function AutopilotScreen() {
               {needsCredits ? (
                 <Button
                   variant="secondary"
-                  label={pickLang(language, { pt: 'Carregar créditos', en: 'Top up credits', fr: 'Recharger crédits', es: 'Recargar créditos' })}
+                  label={pickLang(language, { pt: 'Ver plano diário', en: 'View daily plan', fr: 'Voir le forfait', es: 'Ver plan diario' })}
                   icon={<Wallet size={16} color={colors.textPrimary} />}
-                  onPress={() => router.push('/wallet')}
+                  onPress={() => router.push('/subscription')}
                 />
               ) : null}
             </View>
           ) : null}
 
-          <Button
-            label={
-              activateMutation.isPending
-                ? pickLang(language, {
-                    pt: 'A preparar a sua semana com IA...',
-                    en: 'Preparing your week with AI...',
-                    fr: 'Préparation de votre semaine...',
-                    es: 'Preparando tu semana con IA...',
-                  })
-                : pickLang(language, {
-                    pt: 'ATIVAR A MINHA AUTOMATIZAÇÃO',
-                    en: 'ACTIVATE MY AUTOMATION',
-                    fr: 'ACTIVER MON AUTOMATISATION',
-                    es: 'ACTIVAR MI AUTOMATIZACIÓN',
-                  })
-            }
-            icon={<Sparkles size={18} color="#FFFFFF" />}
-            loading={activateMutation.isPending}
-            onPress={() => activateMutation.mutate()}
-          />
+          {activateMutation.isPending ? (
+            <Text style={[typography.caption, { color: colors.textSecondary, textAlign: 'center' }]}>
+              {pickLang(language, {
+                pt: 'A ativar e preparar as publicações com IA... Isto leva apenas alguns segundos.',
+                en: 'Activating and preparing your posts with AI... This takes just a few seconds.',
+                fr: "Activation et préparation des publications par l'IA... Quelques secondes suffisent.",
+                es: 'Activando y preparando tus publicaciones con IA... Solo tomará unos segundos.',
+              })}
+            </Text>
+          ) : null}
+
+          {!hasActiveSubscription && !subscriptionQuery.isLoading ? (
+            <Button
+              label={pickLang(language, {
+                pt: 'ATIVAR PLANO DIÁRIO PRIMEIRO',
+                en: 'ACTIVATE DAILY PLAN FIRST',
+                fr: 'ACTIVER UN FORFAIT QUOTIDIEN',
+                es: 'ACTIVAR PLAN DIARIO PRIMERO',
+              })}
+              icon={<Wallet size={18} color="#FFFFFF" />}
+              onPress={() => router.push('/subscription')}
+            />
+          ) : (
+            <Button
+              label={
+                activateMutation.isPending
+                  ? pickLang(language, {
+                      pt: 'A preparar com IA...',
+                      en: 'Preparing with AI...',
+                      fr: 'Préparation IA...',
+                      es: 'Preparando con IA...',
+                    })
+                  : pickLang(language, {
+                      pt: 'ATIVAR A MINHA AUTOMATIZAÇÃO',
+                      en: 'ACTIVATE MY AUTOMATION',
+                      fr: 'ACTIVER MON AUTOMATISATION',
+                      es: 'ACTIVAR MI AUTOMATIZACIÓN',
+                    })
+              }
+              icon={<Sparkles size={18} color="#FFFFFF" />}
+              loading={activateMutation.isPending}
+              onPress={() => activateMutation.mutate()}
+            />
+          )}
         </View>
       ) : null}
     </Screen>

@@ -465,7 +465,7 @@ export class ZyvoSocialApiClient {
   activateAutopilot(payload: {
     target_platforms: SocialPlatform[];
     target_account_ids?: number[];
-    frequency_preset: '1_per_day' | '2_per_day' | '3_per_week' | '5_per_week' | 'custom';
+    frequency_preset?: '1_per_day' | '2_per_day' | '3_per_week' | '5_per_week' | 'custom' | 'subscription';
     posts_per_week?: number;
     content_source: 'company_and_products' | 'include_my_media' | 'ai_decides';
     publish_mode: 'approval' | 'automatic';
@@ -481,6 +481,8 @@ export class ZyvoSocialApiClient {
         status: string;
         publish_mode: 'approval' | 'automatic';
         frequency_preset: string;
+        daily_posts_limit?: number;
+        subscription_synced?: boolean;
         posts_per_week: number;
         content_source: string;
         active_platforms: SocialPlatform[];
@@ -498,10 +500,14 @@ export class ZyvoSocialApiClient {
     };
     billing?: BillingResult;
   }> {
-    return this.request('/autopilot/activate', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return this.request(
+      '/autopilot/activate',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60000
+    );
   }
 
   // Content Library
