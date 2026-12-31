@@ -137,10 +137,10 @@ export default function DashboardScreen() {
               ]}
             >
               {dailySub && dailySub.status === 'active'
-                ? `${dailySub.daily_posts_limit}/day · $${dailySub.daily_price_dollars.toFixed(0)}`
+                ? `${dailySub.daily_posts_limit}/day · $${dailySub.daily_price_dollars.toFixed(2)}`
                 : dailySub && dailySub.status === 'past_due'
                   ? pickLang(language, { pt: 'Atualizar Cartão', en: 'Update Card', fr: 'Maj Carte', es: 'Actualizar' })
-                  : pickLang(language, { pt: 'Plano $1/dia', en: 'From $1/day', fr: 'Dès 1$/jour', es: 'Desde $1/día' })}
+                  : pickLang(language, { pt: 'Plano $1.03/dia', en: 'From $1.03/day', fr: 'Dès 1,03$/jour', es: 'Desde $1.03/día' })}
             </Text>
           </Pressable>
         </View>

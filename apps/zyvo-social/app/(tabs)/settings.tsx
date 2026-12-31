@@ -69,10 +69,10 @@ export default function AccountSettingsScreen() {
         {
           label: pickLang(language, { pt: 'Minha Assinatura Diária', en: 'My Subscription', fr: 'Mon Abonnement', es: 'Mi Suscripción' }),
           sub: pickLang(language, {
-            pt: 'Publicações diárias automáticas a partir de $1/dia',
-            en: 'Automatic daily social publishing from $1/day',
-            fr: 'Publications quotidiennes automatiques dès 1$/jour',
-            es: 'Publicaciones diarias automáticas desde $1/día',
+            pt: 'Publicações diárias automáticas a partir de $1.03/dia',
+            en: 'Automatic daily social publishing from $1.03/day',
+            fr: 'Publications quotidiennes automatiques dès 1,03$/jour',
+            es: 'Publicaciones diarias automáticas desde $1.03/día',
           }),
           icon: Zap,
           color: colors.accent,

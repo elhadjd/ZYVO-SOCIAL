@@ -26,8 +26,8 @@ const DEFAULT_PLANS: DailySubscriptionPlanTier[] = [
     code: 'starter',
     name: 'Starter',
     daily_posts: 1,
-    daily_price_cents: 100,
-    daily_price_dollars: 1,
+    daily_price_cents: 103,
+    daily_price_dollars: 1.03,
     currency: 'USD',
     recommended: false,
     daily_replies_limit: 25,
@@ -38,8 +38,8 @@ const DEFAULT_PLANS: DailySubscriptionPlanTier[] = [
     code: 'growth',
     name: 'Growth',
     daily_posts: 2,
-    daily_price_cents: 200,
-    daily_price_dollars: 2,
+    daily_price_cents: 206,
+    daily_price_dollars: 2.06,
     currency: 'USD',
     recommended: true,
     daily_replies_limit: 50,
@@ -50,8 +50,8 @@ const DEFAULT_PLANS: DailySubscriptionPlanTier[] = [
     code: 'professional',
     name: 'Professional',
     daily_posts: 3,
-    daily_price_cents: 300,
-    daily_price_dollars: 3,
+    daily_price_cents: 309,
+    daily_price_dollars: 3.09,
     currency: 'USD',
     recommended: false,
     daily_replies_limit: 75,
@@ -62,8 +62,8 @@ const DEFAULT_PLANS: DailySubscriptionPlanTier[] = [
     code: 'business',
     name: 'Business',
     daily_posts: 5,
-    daily_price_cents: 500,
-    daily_price_dollars: 5,
+    daily_price_cents: 515,
+    daily_price_dollars: 5.15,
     currency: 'USD',
     recommended: false,
     daily_replies_limit: 125,
@@ -216,7 +216,7 @@ export function SubscriptionPlansModal({
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
                         <Text style={[typography.h2, { color: colors.accent }]}>
-                          ${plan.daily_price_dollars.toFixed(0)}
+                          ${plan.daily_price_dollars.toFixed(2)}
                         </Text>
                         <Text style={[typography.micro, { color: colors.textSecondary }]}>/day</Text>
                       </View>

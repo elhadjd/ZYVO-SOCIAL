@@ -1598,12 +1598,12 @@ export default function OnboardingScreen() {
                     {pt ? 'Ativa o teu plano ZYVO Social' : 'Activate your ZYVO Social plan'}
                   </Text>
                 </View>
-                <StatusBadge label="$1/day+" tone="accent" />
+                <StatusBadge label="$1.03/day+" tone="accent" />
               </View>
               <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 8, marginBottom: 14 }]}>
                 {pt
-                  ? 'Escolhe quantas publicações diárias queres (a partir de $1/dia) para gerar conteúdos com IA, carregar imagens/vídeos e publicar automaticamente.'
-                  : 'Choose your daily publishing plan (from $1/day) to generate AI posts, upload media and publish automatically.'}
+                  ? 'Escolhe quantas publicações diárias queres (a partir de $1.03/dia) para gerar conteúdos com IA, carregar imagens/vídeos e publicar automaticamente.'
+                  : 'Choose your daily publishing plan (from $1.03/day) to generate AI posts, upload media and publish automatically.'}
               </Text>
               <View style={{ gap: 8 }}>
                 <Button
