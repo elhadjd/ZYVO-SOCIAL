@@ -240,18 +240,18 @@ export default function AutopilotScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[typography.h3, { color: colors.textPrimary }]}>
                 {pickLang(language, {
-                  pt: 'Primeira semana preparada pela IA!',
-                  en: 'First week prepared by AI!',
-                  fr: "Première semaine préparée par l'IA !",
-                  es: '¡Primera semana preparada por la IA!',
+                  pt: 'Automatização ativada!',
+                  en: 'Automation activated!',
+                  fr: 'Automatisation activée !',
+                  es: '¡Automatización activada!',
                 })}
               </Text>
               <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
                 {pickLang(language, {
-                  pt: `${activationSummary.created_contents_count} conteúdos criados e colocados no calendário.`,
-                  en: `${activationSummary.created_contents_count} posts created and added to your calendar.`,
-                  fr: `${activationSummary.created_contents_count} contenus créés et ajoutés au calendrier.`,
-                  es: `${activationSummary.created_contents_count} contenidos creados y añadidos al calendario.`,
+                  pt: 'A IA vai criar e publicar cada conteúdo no dia exato conforme o seu plano ativo, verificando sempre novas fotos na sua biblioteca.',
+                  en: 'AI will create and publish each post on its exact day according to your active plan, checking your media library for new photos first.',
+                  fr: "L'IA créera et publiera chaque contenu le jour prévu selon votre forfait actif, en vérifiant d'abord vos nouvelles photos.",
+                  es: 'La IA creará y publicará cada contenido el día exacto según tu plan activo, revisando primero tus nuevas fotos en la biblioteca.',
                 })}
               </Text>
             </View>
@@ -628,10 +628,10 @@ export default function AutopilotScreen() {
                 </Text>
                 <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
                   {pickLang(language, {
-                    pt: 'A IA prepara a primeira semana no calendário e aprova com 1 toque.',
-                    en: 'AI prepares the first week in your calendar and you approve in 1 tap.',
-                    fr: "L'IA prépare la première semaine et vous approuvez en 1 clic.",
-                    es: 'La IA prepara la primera semana y apruebas con 1 toque.',
+                    pt: 'A IA cria a publicação de cada dia e coloca-a no calendário para aprovar com 1 toque.',
+                    en: 'AI creates each day’s post and places it in your calendar for 1-tap approval.',
+                    fr: "L'IA crée la publication du jour et la place au calendrier pour approbation en 1 clic.",
+                    es: 'La IA crea la publicación de cada día y la coloca en el calendario para aprobar con 1 toque.',
                   })}
                 </Text>
               </View>
@@ -739,10 +739,10 @@ export default function AutopilotScreen() {
           </Text>
           <Text style={[typography.body, { color: colors.textSecondary }]}>
             {pickLang(language, {
-              pt: 'A IA vai preparar imediatamente as suas primeiras publicações conforme o seu plano ativo.',
-              en: 'AI will immediately prepare your first posts according to your active plan.',
-              fr: "L'IA va préparer immédiatement vos premières publications selon votre forfait actif.",
-              es: 'La IA preparará de inmediato tus primeras publicaciones según tu plan activo.',
+              pt: 'A sua configuração será guardada imediatamente. A IA criará cada publicação no dia exato conforme o seu plano diário ativo.',
+              en: 'Your configuration will be saved immediately. AI will create each post on its exact day according to your active daily plan.',
+              fr: "Votre configuration sera enregistrée immédiatement. L'IA créera chaque publication le jour prévu selon votre forfait quotidien actif.",
+              es: 'Tu configuración se guardará al instante. La IA creará cada publicación el día exacto según tu plan diario activo.',
             })}
           </Text>
 
@@ -803,10 +803,10 @@ export default function AutopilotScreen() {
           {activateMutation.isPending ? (
             <Text style={[typography.caption, { color: colors.textSecondary, textAlign: 'center' }]}>
               {pickLang(language, {
-                pt: 'A ativar e preparar as publicações com IA... Isto leva apenas alguns segundos.',
-                en: 'Activating and preparing your posts with AI... This takes just a few seconds.',
-                fr: "Activation et préparation des publications par l'IA... Quelques secondes suffisent.",
-                es: 'Activando y preparando tus publicaciones con IA... Solo tomará unos segundos.',
+                pt: 'A guardar e ativar a sua configuração...',
+                en: 'Saving and activating your configuration...',
+                fr: 'Enregistrement et activation de votre configuration...',
+                es: 'Guardando y activando tu configuración...',
               })}
             </Text>
           ) : null}
