@@ -58,7 +58,7 @@ function statusTone(status: ConnectionStatus) {
 
 export default function SocialAccountsScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string; platform?: string; oauth?: string; message?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; platform?: string; oauth?: string; connected_count?: string; message?: string }>();
   const queryClient = useQueryClient();
   const language = useAuthStore((s) => s.language);
   const { colors, isDark } = useTheme();
@@ -83,14 +83,21 @@ export default function SocialAccountsScreen() {
       setPlatformFilter(params.platform as SocialPlatform);
     }
     if (params.oauth === 'success') {
-      setFeedback(pt ? 'Conta social conectada com sucesso.' : 'Social account connected successfully.');
+      const zeroConnected = params.connected_count === '0';
+      setFeedback(
+        zeroConnected && params.message
+          ? params.message
+          : pt
+            ? 'Conta social conectada com sucesso.'
+            : 'Social account connected successfully.'
+      );
       void queryClient.invalidateQueries({ queryKey: ['social-accounts'] });
       void queryClient.invalidateQueries({ queryKey: ['social-accounts-relationships'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
     } else if (params.oauth === 'error') {
       setFeedback(params.message || (pt ? 'Não foi possível concluir a ligação.' : 'Could not complete social connection.'));
     }
-  }, [params.tab, params.platform, params.oauth, params.message]);
+  }, [params.tab, params.platform, params.oauth, params.connected_count, params.message]);
 
   const accountsQuery = useQuery({
     queryKey: ['social-accounts'],
@@ -136,19 +143,22 @@ export default function SocialAccountsScreen() {
         const parsed = Linking.parse(authResult.url);
         const oauthStatus = typeof parsed.queryParams?.oauth === 'string' ? parsed.queryParams.oauth : undefined;
         const oauthMsg = typeof parsed.queryParams?.message === 'string' ? parsed.queryParams.message : undefined;
+        const connectedCount = typeof parsed.queryParams?.connected_count === 'string' ? parsed.queryParams.connected_count : undefined;
         if (oauthStatus === 'error') {
           throw new Error(oauthMsg || (pt ? 'Não foi possível concluir a ligação.' : 'Could not complete social connection.'));
         }
-        return { res, oauthStatus, oauthMsg };
+        return { res, oauthStatus, oauthMsg, connectedCount };
       }
-      return { res, oauthStatus: undefined, oauthMsg: undefined };
+      return { res, oauthStatus: undefined, oauthMsg: undefined, connectedCount: undefined };
     },
     onSuccess: (payload) => {
       setFeedback(
         payload.oauthStatus === 'success'
-          ? pt
-            ? 'Conta social conectada com sucesso.'
-            : 'Social account connected successfully.'
+          ? payload.connectedCount === '0' && payload.oauthMsg
+            ? payload.oauthMsg
+            : pt
+              ? 'Conta social conectada com sucesso.'
+              : 'Social account connected successfully.'
           : null
       );
       void queryClient.invalidateQueries({ queryKey: ['social-accounts'] });
