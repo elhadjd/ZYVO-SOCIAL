@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowRight, Sparkles, Wand2, Zap } from 'lucide-react-native';
 import { Button, Screen } from '../src/components/ui';
@@ -7,8 +7,11 @@ import { getDictionary, SUPPORTED_LANGUAGES } from '../src/i18n/translations';
 import { useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { pickLang } from '../src/utils/formatters';
 
-const WELCOME_HERO = require('../assets/demo/welcome_studio.jpg');
+const WELCOME_HERO = require('../assets/welcome-hero.jpg');
+const PRIVACY_URL = 'https://app.zyvoerp.com/privacy-policy';
+const TERMS_URL = 'https://app.zyvoerp.com/terms';
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -104,6 +107,21 @@ export default function WelcomeScreen() {
             {t.welcome.passwordLogin}
           </Text>
         </Pressable>
+
+        {/* Apple Guideline 5.1.1(i): Accessible Privacy Policy & Terms of Use before account creation */}
+        <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14, paddingTop: 4 }}>
+          <Pressable onPress={() => void Linking.openURL(PRIVACY_URL)}>
+            <Text style={[typography.micro, { color: colors.textMuted, textDecorationLine: 'underline' }]}>
+              {pickLang(language, { pt: 'Política de Privacidade', en: 'Privacy Policy', fr: 'Confidentialité', es: 'Privacidad' })}
+            </Text>
+          </Pressable>
+          <Text style={[typography.micro, { color: colors.textMuted }]}>·</Text>
+          <Pressable onPress={() => void Linking.openURL(TERMS_URL)}>
+            <Text style={[typography.micro, { color: colors.textMuted, textDecorationLine: 'underline' }]}>
+              {pickLang(language, { pt: 'Termos de Uso', en: 'Terms of Use', fr: 'Conditions', es: 'Términos de Uso' })}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </Screen>
   );

@@ -722,6 +722,20 @@ export default function DailySubscriptionScreen() {
                 })}
               </Text>
             </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, paddingTop: 2 }}>
+              <Pressable onPress={() => void Linking.openURL('https://app.zyvoerp.com/terms')}>
+                <Text style={[typography.micro, { color: colors.textMuted, textDecorationLine: 'underline' }]}>
+                  {pickLang(language, { pt: 'Termos de Uso', en: 'Terms of Use', fr: 'Conditions', es: 'Términos de Uso' })}
+                </Text>
+              </Pressable>
+              <Text style={[typography.micro, { color: colors.textMuted }]}>·</Text>
+              <Pressable onPress={() => void Linking.openURL('https://app.zyvoerp.com/privacy-policy')}>
+                <Text style={[typography.micro, { color: colors.textMuted, textDecorationLine: 'underline' }]}>
+                  {pickLang(language, { pt: 'Política de Privacidade', en: 'Privacy Policy', fr: 'Confidentialité', es: 'Privacidad' })}
+                </Text>
+              </Pressable>
+            </View>
           </Card>
         </>
       )}

@@ -295,6 +295,13 @@ export class ZyvoSocialApiClient {
     return this.request<{ message: string }>('/auth/logout', { method: 'POST' });
   }
 
+  deleteAccount(): Promise<{ deleted: boolean; message: string }> {
+    return this.request<{ deleted: boolean; message: string }>('/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm: true }),
+    });
+  }
+
   // Dashboard
   getDashboard(): Promise<DashboardResponse> {
     return this.request<DashboardResponse>('/dashboard');

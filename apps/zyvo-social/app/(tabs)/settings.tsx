@@ -1,21 +1,25 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   ChevronRight,
+  FileText,
   History,
   Image as ImageIcon,
   Link2,
   LogOut,
+  Mail,
   Palette,
+  ShieldCheck,
   Store,
+  Trash2,
   Video,
   Wallet,
   Zap,
 } from 'lucide-react-native';
 import { Button, Card, Chip, PageHeader, Screen } from '../../src/components/ui';
 import { getDictionary, SUPPORTED_LANGUAGES } from '../../src/i18n/translations';
-import { useAuthStore, type ThemeMode } from '../../src/store/authStore';
+import { apiClient, useAuthStore, type ThemeMode } from '../../src/store/authStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { pickLang } from '../../src/utils/formatters';
@@ -25,6 +29,46 @@ export default function AccountSettingsScreen() {
   const { user, company, language, setLanguage, themeMode, setThemeMode, logout } = useAuthStore();
   const { colors } = useTheme();
   const t = getDictionary(language);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      pickLang(language, {
+        pt: 'Eliminar conta permanentemente?',
+        en: 'Delete account permanently?',
+        fr: 'Supprimer le compte définitivement ?',
+        es: '¿Eliminar cuenta permanentemente?',
+      }),
+      pickLang(language, {
+        pt: 'Esta ação desativa a tua conta, termina todas as sessões e cancela qualquer subscrição ativa no fim do período. Não pode ser desfeita.',
+        en: 'This permanently deletes your account, signs out all devices, and cancels any active subscription. This action cannot be undone.',
+        fr: 'Cette action supprime définitivement votre compte, déconnecte tous les appareils et annule tout abonnement actif. Action irréversible.',
+        es: 'Esta acción elimina permanentemente tu cuenta, cierra todas las sesiones y cancela cualquier suscripción activa. No se puede deshacer.',
+      }),
+      [
+        { text: pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' }), style: 'cancel' },
+        {
+          text: pickLang(language, { pt: 'Eliminar Conta', en: 'Delete Account', fr: 'Supprimer le compte', es: 'Eliminar Cuenta' }),
+          style: 'destructive',
+          onPress: async () => {
+            setDeletingAccount(true);
+            try {
+              await apiClient.deleteAccount();
+              await logout();
+              router.replace('/welcome');
+            } catch (err) {
+              Alert.alert(
+                t.common.errorTitle,
+                err instanceof Error ? err.message : 'Unable to delete account.'
+              );
+            } finally {
+              setDeletingAccount(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const themes: Array<{ key: ThemeMode; label: string }> = [
     { key: 'system', label: t.settings.themes.system },
@@ -217,12 +261,66 @@ export default function AccountSettingsScreen() {
         </View>
       </Card>
 
-      <View style={{ paddingBottom: 92 }}>
+      {/* Legal & Support (Apple App Store Guidelines 5.1.1 & 1.5) */}
+      <View style={{ gap: 6 }}>
+        <Text style={[typography.micro, { color: colors.textMuted, paddingHorizontal: 4 }]}>
+          {pickLang(language, { pt: 'LEGAL & SUPORTE', en: 'LEGAL & SUPPORT', fr: 'LÉGAL & SUPPORT', es: 'LEGAL Y SOPORTE' })}
+        </Text>
+        <Card style={{ paddingVertical: spacing.xs, gap: 0 }}>
+          <Pressable
+            onPress={() => void Linking.openURL('https://app.zyvoerp.com/privacy-policy')}
+            style={styles.menuRow}
+          >
+            <View style={[styles.menuIcon, { backgroundColor: colors.surfaceSubtle }]}>
+              <ShieldCheck size={17} color={colors.accent} />
+            </View>
+            <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 14.5, flex: 1 }]}>
+              {pickLang(language, { pt: 'Política de Privacidade', en: 'Privacy Policy', fr: 'Politique de confidentialité', es: 'Política de Privacidad' })}
+            </Text>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => void Linking.openURL('https://app.zyvoerp.com/terms')}
+            style={[styles.menuRow, { borderTopWidth: 1, borderTopColor: colors.border }]}
+          >
+            <View style={[styles.menuIcon, { backgroundColor: colors.surfaceSubtle }]}>
+              <FileText size={17} color={colors.info} />
+            </View>
+            <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 14.5, flex: 1 }]}>
+              {pickLang(language, { pt: 'Termos de Uso', en: 'Terms of Use', fr: "Conditions d'utilisation", es: 'Términos de Uso' })}
+            </Text>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => void Linking.openURL('mailto:support@zyvoerp.com?subject=ZYVO%20Social%20Support')}
+            style={[styles.menuRow, { borderTopWidth: 1, borderTopColor: colors.border }]}
+          >
+            <View style={[styles.menuIcon, { backgroundColor: colors.surfaceSubtle }]}>
+              <Mail size={17} color={colors.success} />
+            </View>
+            <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 14.5, flex: 1 }]}>
+              {pickLang(language, { pt: 'Suporte (support@zyvoerp.com)', en: 'Support (support@zyvoerp.com)', fr: 'Support (support@zyvoerp.com)', es: 'Soporte (support@zyvoerp.com)' })}
+            </Text>
+            <ChevronRight size={17} color={colors.textMuted} />
+          </Pressable>
+        </Card>
+      </View>
+
+      <View style={{ gap: spacing.sm, paddingBottom: 92 }}>
         <Button
           label={t.settings.logout}
-          variant="danger"
-          icon={<LogOut size={16} color={colors.danger} />}
+          variant="secondary"
+          icon={<LogOut size={16} color={colors.textPrimary} />}
           onPress={() => void logout()}
+        />
+        <Button
+          label={pickLang(language, { pt: 'Eliminar Conta', en: 'Delete Account', fr: 'Supprimer le compte', es: 'Eliminar Cuenta' })}
+          variant="danger"
+          icon={<Trash2 size={16} color={colors.danger} />}
+          loading={deletingAccount}
+          onPress={handleDeleteAccount}
         />
       </View>
     </Screen>
