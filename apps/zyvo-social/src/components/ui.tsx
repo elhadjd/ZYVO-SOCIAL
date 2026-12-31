@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -14,7 +15,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, RefreshCw } from 'lucide-react-native';
+import { ArrowLeft, RefreshCw, Trash2 } from 'lucide-react-native';
 import { radius, shadows, spacing, typography, type TypographyVariant } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
 
@@ -553,4 +554,123 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xxl,
     gap: spacing.sm,
   },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(9, 9, 15, 0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: radius.xl,
+    padding: spacing.xl,
+    borderWidth: 1,
+    alignItems: 'center',
+    gap: spacing.md,
+    ...shadows.floating,
+  },
+  modalIconCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    width: '100%',
+    marginTop: spacing.xs,
+  },
 });
+
+export function ConfirmDeleteModal({
+  visible,
+  title,
+  message,
+  confirmLabel = 'Eliminar',
+  cancelLabel = 'Cancelar',
+  loading = false,
+  onConfirm,
+  onCancel,
+}: {
+  visible: boolean;
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  loading?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { colors } = useTheme();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={() => {
+        if (!loading) onCancel();
+      }}
+    >
+      <Pressable
+        style={styles.modalBackdrop}
+        onPress={() => {
+          if (!loading) onCancel();
+        }}
+      >
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          style={[
+            styles.modalCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.modalIconCircle, { backgroundColor: colors.dangerBg }]}>
+            <Trash2 size={22} color={colors.danger} />
+          </View>
+          <View style={{ gap: 6, alignItems: 'center' }}>
+            <Text
+              maxFontSizeMultiplier={1.25}
+              style={[typography.h3, { color: colors.textPrimary, textAlign: 'center' }]}
+            >
+              {title}
+            </Text>
+            {message ? (
+              <Text
+                maxFontSizeMultiplier={1.25}
+                style={[typography.body, { color: colors.textSecondary, textAlign: 'center' }]}
+              >
+                {message}
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.modalActions}>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={cancelLabel}
+                variant="secondary"
+                size="sm"
+                disabled={loading}
+                onPress={onCancel}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label={confirmLabel}
+                variant="danger"
+                size="sm"
+                loading={loading}
+                onPress={onConfirm}
+              />
+            </View>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}

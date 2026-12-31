@@ -1,11 +1,11 @@
-import React from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { CheckCircle2, Clock, RefreshCw, Trash2, XCircle } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
 import { formatFriendlyDate } from '../src/components/OnboardingUI';
-import { Button, Card, PageHeader, Screen, StateView, StatusBadge } from '../src/components/ui';
+import { Button, Card, ConfirmDeleteModal, PageHeader, Screen, StateView, StatusBadge } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { spacing, typography } from '../src/theme/tokens';
@@ -18,6 +18,7 @@ export default function PublicationHistoryScreen() {
   const language = useAuthStore((s) => s.language);
   const { colors } = useTheme();
   const t = getDictionary(language);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
 
   const historyQuery = useQuery({
     queryKey: ['social-publications', 'history'],
@@ -35,6 +36,7 @@ export default function PublicationHistoryScreen() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => apiClient.deletePublication(id),
     onSuccess: () => {
+      setPendingDeleteId(null);
       void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
@@ -42,28 +44,7 @@ export default function PublicationHistoryScreen() {
   });
 
   const confirmDelete = (id: number) => {
-    Alert.alert(
-      pickLang(language, {
-        pt: 'Eliminar publicação da lista?',
-        en: 'Delete publication from list?',
-        fr: 'Supprimer la publication de la liste ?',
-        es: '¿Eliminar publicación de la lista?',
-      }),
-      pickLang(language, {
-        pt: 'Esta ação remove o registo do teu histórico no ZYVO Social.',
-        en: 'This removes the record from your history in ZYVO Social.',
-        fr: 'Cette action retire cet élément de votre historique dans ZYVO Social.',
-        es: 'Esta acción elimina el registro de tu historial en ZYVO Social.',
-      }),
-      [
-        { text: pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' }), style: 'cancel' },
-        {
-          text: pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' }),
-          style: 'destructive',
-          onPress: () => deleteMutation.mutate(id),
-        },
-      ]
-    );
+    setPendingDeleteId(id);
   };
 
   const items = historyQuery.data?.data ?? [];
@@ -162,6 +143,29 @@ export default function PublicationHistoryScreen() {
           </Card>
         ))
       )}
+
+      <ConfirmDeleteModal
+        visible={pendingDeleteId !== null}
+        title={pickLang(language, {
+          pt: 'Eliminar publicação da lista?',
+          en: 'Delete publication from list?',
+          fr: 'Supprimer la publication de la liste ?',
+          es: '¿Eliminar publicación de la lista?',
+        })}
+        message={pickLang(language, {
+          pt: 'Esta ação remove o registo do teu histórico no ZYVO Social.',
+          en: 'This removes the record from your history in ZYVO Social.',
+          fr: 'Cette action retire cet élément de votre historique dans ZYVO Social.',
+          es: 'Esta acción elimina el registro de tu historial en ZYVO Social.',
+        })}
+        confirmLabel={pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' })}
+        cancelLabel={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (pendingDeleteId !== null) deleteMutation.mutate(pendingDeleteId);
+        }}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </Screen>
   );
 }

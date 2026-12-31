@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
@@ -14,7 +14,7 @@ import {
 } from 'lucide-react-native';
 import { PLATFORM_META } from '@zyvo/social-contracts';
 import { formatFriendlyDate } from '../../src/components/OnboardingUI';
-import { Button, Card, Chip, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { Button, Card, Chip, ConfirmDeleteModal, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
@@ -30,6 +30,7 @@ export default function PublishingCalendarScreen() {
   const { colors } = useTheme();
   const t = getDictionary(language);
   const [filter, setFilter] = useState<PublicationFilter>('approval');
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [hasChosenTab, setHasChosenTab] = useState(false);
 
   const calendarQuery = useQuery({
@@ -64,6 +65,7 @@ export default function PublishingCalendarScreen() {
   const deleteMutation = useMutation({
     mutationFn: (id: number) => apiClient.deletePublication(id),
     onSuccess: () => {
+      setPendingDeleteId(null);
       void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
@@ -71,31 +73,7 @@ export default function PublishingCalendarScreen() {
   });
 
   const confirmDeletePublication = (id: number) => {
-    Alert.alert(
-      pickLang(language, {
-        pt: 'Eliminar publicação da lista?',
-        en: 'Delete publication from list?',
-        fr: 'Supprimer la publication de la liste ?',
-        es: '¿Eliminar publicación de la lista?',
-      }),
-      pickLang(language, {
-        pt: 'Esta ação remove o registo da tua lista de publicações no ZYVO Social.',
-        en: 'This removes the record from your publications list in ZYVO Social.',
-        fr: 'Cette action retire cet élément de votre liste de publications dans ZYVO Social.',
-        es: 'Esta acción elimina el registro de tu lista de publicaciones en ZYVO Social.',
-      }),
-      [
-        {
-          text: pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' }),
-          style: 'cancel',
-        },
-        {
-          text: pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' }),
-          style: 'destructive',
-          onPress: () => deleteMutation.mutate(id),
-        },
-      ]
-    );
+    setPendingDeleteId(id);
   };
 
   const allItems = calendarQuery.data?.data ?? [];
@@ -408,6 +386,29 @@ export default function PublishingCalendarScreen() {
           />
         </View>
       )}
+
+      <ConfirmDeleteModal
+        visible={pendingDeleteId !== null}
+        title={pickLang(language, {
+          pt: 'Eliminar publicação da lista?',
+          en: 'Delete publication from list?',
+          fr: 'Supprimer la publication de la liste ?',
+          es: '¿Eliminar publicación de la lista?',
+        })}
+        message={pickLang(language, {
+          pt: 'Esta ação remove o registo da tua lista de publicações no ZYVO Social.',
+          en: 'This removes the record from your publications list in ZYVO Social.',
+          fr: 'Cette action retire cet élément de votre liste de publications dans ZYVO Social.',
+          es: 'Esta acción elimina el registro de tu lista de publicaciones en ZYVO Social.',
+        })}
+        confirmLabel={pickLang(language, { pt: 'Eliminar', en: 'Delete', fr: 'Supprimer', es: 'Eliminar' })}
+        cancelLabel={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (pendingDeleteId !== null) deleteMutation.mutate(pendingDeleteId);
+        }}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </Screen>
   );
 }

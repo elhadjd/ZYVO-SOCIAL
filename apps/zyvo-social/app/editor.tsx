@@ -25,7 +25,7 @@ import {
 } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
 import { AiFillButton } from '../src/components/AiFillButton';
-import { Button, Card, Chip, Input, RefreshIconButton, Screen, StateView, StatusBadge } from '../src/components/ui';
+import { Button, Card, Chip, ConfirmDeleteModal, Input, RefreshIconButton, Screen, StateView, StatusBadge } from '../src/components/ui';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { getSecureItem, setSecureItem } from '../src/store/storage';
@@ -607,34 +607,34 @@ export default function ContentEditorScreen() {
           />
 
           {contentId ? (
-            confirmDelete ? (
-              <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1, gap: 10 }}>
-                <Text style={[typography.caption, { color: colors.danger, fontWeight: '700' }]}>
-                  {pickLang(language, { pt: 'Eliminar esta publicação permanentemente?', en: 'Permanently delete this post?', fr: 'Supprimer définitivement ?', es: '¿Eliminar permanentemente?' })}
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      size="sm"
-                      label={pt ? 'Sim, eliminar' : 'Yes, delete'}
-                      loading={deleteMutation.isPending}
-                      onPress={() => deleteMutation.mutate()}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Button size="sm" variant="secondary" label={pt ? 'Cancelar' : 'Cancel'} onPress={() => setConfirmDelete(false)} />
-                  </View>
-                </View>
-              </Card>
-            ) : (
-              <Button
-                variant="secondary"
-                label={pickLang(language, { pt: 'Eliminar publicação', en: 'Delete post', fr: 'Supprimer', es: 'Eliminar publicación' })}
-                icon={<Trash2 size={15} color={colors.danger} />}
-                onPress={() => setConfirmDelete(true)}
-              />
-            )
+            <Button
+              variant="secondary"
+              label={pickLang(language, { pt: 'Eliminar publicação', en: 'Delete post', fr: 'Supprimer', es: 'Eliminar publicación' })}
+              icon={<Trash2 size={15} color={colors.danger} />}
+              onPress={() => setConfirmDelete(true)}
+            />
           ) : null}
+
+          <ConfirmDeleteModal
+            visible={confirmDelete}
+            title={pickLang(language, {
+              pt: 'Eliminar publicação?',
+              en: 'Delete this post?',
+              fr: 'Supprimer la publication ?',
+              es: '¿Eliminar publicación?',
+            })}
+            message={pickLang(language, {
+              pt: 'Esta publicação será removida permanentemente.',
+              en: 'This post will be permanently deleted.',
+              fr: 'Cette publication sera supprimée définitivement.',
+              es: 'Esta publicación se eliminará permanentemente.',
+            })}
+            confirmLabel={pt ? 'Sim, eliminar' : 'Yes, delete'}
+            cancelLabel={pt ? 'Cancelar' : 'Cancel'}
+            loading={deleteMutation.isPending}
+            onConfirm={() => deleteMutation.mutate()}
+            onCancel={() => setConfirmDelete(false)}
+          />
         </View>
       ) : null}
 

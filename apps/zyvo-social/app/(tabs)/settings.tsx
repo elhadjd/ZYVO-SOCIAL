@@ -17,7 +17,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react-native';
-import { Button, Card, Chip, PageHeader, Screen } from '../../src/components/ui';
+import { Button, Card, Chip, ConfirmDeleteModal, PageHeader, Screen } from '../../src/components/ui';
 import { getDictionary, SUPPORTED_LANGUAGES } from '../../src/i18n/translations';
 import { apiClient, useAuthStore, type ThemeMode } from '../../src/store/authStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
@@ -30,44 +30,28 @@ export default function AccountSettingsScreen() {
   const { colors } = useTheme();
   const t = getDictionary(language);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      pickLang(language, {
-        pt: 'Eliminar conta permanentemente?',
-        en: 'Delete account permanently?',
-        fr: 'Supprimer le compte définitivement ?',
-        es: '¿Eliminar cuenta permanentemente?',
-      }),
-      pickLang(language, {
-        pt: 'Esta ação desativa a tua conta, termina todas as sessões e cancela qualquer subscrição ativa no fim do período. Não pode ser desfeita.',
-        en: 'This permanently deletes your account, signs out all devices, and cancels any active subscription. This action cannot be undone.',
-        fr: 'Cette action supprime définitivement votre compte, déconnecte tous les appareils et annule tout abonnement actif. Action irréversible.',
-        es: 'Esta acción elimina permanentemente tu cuenta, cierra todas las sesiones y cancela cualquier suscripción activa. No se puede deshacer.',
-      }),
-      [
-        { text: pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' }), style: 'cancel' },
-        {
-          text: pickLang(language, { pt: 'Eliminar Conta', en: 'Delete Account', fr: 'Supprimer le compte', es: 'Eliminar Cuenta' }),
-          style: 'destructive',
-          onPress: async () => {
-            setDeletingAccount(true);
-            try {
-              await apiClient.deleteAccount();
-              await logout();
-              router.replace('/welcome');
-            } catch (err) {
-              Alert.alert(
-                t.common.errorTitle,
-                err instanceof Error ? err.message : 'Unable to delete account.'
-              );
-            } finally {
-              setDeletingAccount(false);
-            }
-          },
-        },
-      ]
-    );
+    setShowDeleteAccountModal(true);
+  };
+
+  const confirmDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      await apiClient.deleteAccount();
+      setShowDeleteAccountModal(false);
+      await logout();
+      router.replace('/welcome');
+    } catch (err) {
+      setShowDeleteAccountModal(false);
+      Alert.alert(
+        t.common.errorTitle,
+        err instanceof Error ? err.message : 'Unable to delete account.'
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const themes: Array<{ key: ThemeMode; label: string }> = [
@@ -323,6 +307,27 @@ export default function AccountSettingsScreen() {
           onPress={handleDeleteAccount}
         />
       </View>
+
+      <ConfirmDeleteModal
+        visible={showDeleteAccountModal}
+        title={pickLang(language, {
+          pt: 'Eliminar conta permanentemente?',
+          en: 'Delete account permanently?',
+          fr: 'Supprimer le compte définitivement ?',
+          es: '¿Eliminar cuenta permanentemente?',
+        })}
+        message={pickLang(language, {
+          pt: 'Esta ação desativa a tua conta, termina todas as sessões e cancela qualquer subscrição ativa no fim do período. Não pode ser desfeita.',
+          en: 'This permanently deletes your account, signs out all devices, and cancels any active subscription. This action cannot be undone.',
+          fr: 'Cette action supprime définitivement votre compte, déconnecte tous les appareils et annule tout abonnement actif. Action irréversible.',
+          es: 'Esta acción elimina permanentemente tu cuenta, cierra todas las sesiones y cancela cualquier suscripción activa. No se puede deshacer.',
+        })}
+        confirmLabel={pickLang(language, { pt: 'Eliminar Conta', en: 'Delete Account', fr: 'Supprimer le compte', es: 'Eliminar Cuenta' })}
+        cancelLabel={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+        loading={deletingAccount}
+        onConfirm={() => void confirmDeleteAccount()}
+        onCancel={() => setShowDeleteAccountModal(false)}
+      />
     </Screen>
   );
 }

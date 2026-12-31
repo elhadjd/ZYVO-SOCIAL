@@ -21,7 +21,7 @@ import type {
   SmartMediaAsset,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../../src/api/client';
-import { Button, Card, Chip, Input, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { Button, Card, Chip, ConfirmDeleteModal, Input, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { useSubscriptionGuard } from '../../src/hooks/useSubscriptionGuard';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
@@ -269,36 +269,30 @@ export default function SmartMediaLibraryScreen() {
           <StatusBadge label={isVideo ? 'VÍDEO' : 'FOTO'} tone="accent" />
         </View>
 
-        {confirmDelete && confirmDelete.kind === 'asset' && confirmDelete.id === activeAsset.id ? (
-          <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1, gap: 10 }}>
-            <Text style={[typography.caption, { color: colors.danger, fontWeight: '700' }]}>
-              {pickLang(language, {
-                pt: `Eliminar "${confirmDelete.name}" permanentemente?`,
-                en: `Permanently delete "${confirmDelete.name}"?`,
-                fr: `Supprimer définitivement « ${confirmDelete.name} » ?`,
-                es: `¿Eliminar "${confirmDelete.name}" permanentemente?`,
-              })}
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Button
-                  size="sm"
-                  label={pickLang(language, { pt: 'Sim, eliminar', en: 'Yes, delete', fr: 'Supprimer', es: 'Sí, eliminar' })}
-                  loading={deleteAssetMutation.isPending}
-                  onPress={() => deleteAssetMutation.mutate(activeAsset.id)}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  label={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
-                  onPress={() => setConfirmDelete(null)}
-                />
-              </View>
-            </View>
-          </Card>
-        ) : null}
+        <ConfirmDeleteModal
+          visible={Boolean(confirmDelete && confirmDelete.kind === 'asset' && confirmDelete.id === activeAsset.id)}
+          title={pickLang(language, {
+            pt: 'Eliminar esta mídia?',
+            en: 'Delete this media?',
+            fr: 'Supprimer ce média ?',
+            es: '¿Eliminar este archivo?',
+          })}
+          message={
+            confirmDelete
+              ? pickLang(language, {
+                  pt: `Desejas eliminar "${confirmDelete.name}" permanentemente?`,
+                  en: `Permanently delete "${confirmDelete.name}"?`,
+                  fr: `Supprimer définitivement « ${confirmDelete.name} » ?`,
+                  es: `¿Eliminar "${confirmDelete.name}" permanentemente?`,
+                })
+              : undefined
+          }
+          confirmLabel={pickLang(language, { pt: 'Sim, eliminar', en: 'Yes, delete', fr: 'Supprimer', es: 'Sí, eliminar' })}
+          cancelLabel={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+          loading={deleteAssetMutation.isPending}
+          onConfirm={() => deleteAssetMutation.mutate(activeAsset.id)}
+          onCancel={() => setConfirmDelete(null)}
+        />
 
         {/* Fast Preview */}
         <View style={[styles.detailMediaBox, { backgroundColor: colors.navy }]}>
@@ -512,39 +506,34 @@ export default function SmartMediaLibraryScreen() {
         </Card>
       ) : null}
 
-      {confirmDelete ? (
-        <Card style={{ backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1, gap: 10 }}>
-          <Text style={[typography.caption, { color: colors.danger, fontWeight: '700' }]}>
-            {pickLang(language, {
-              pt: `Eliminar "${confirmDelete.name}" permanentemente?`,
-              en: `Permanently delete "${confirmDelete.name}"?`,
-              fr: `Supprimer définitivement « ${confirmDelete.name} » ?`,
-              es: `¿Eliminar "${confirmDelete.name}" permanentemente?`,
-            })}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <Button
-                size="sm"
-                label={pickLang(language, { pt: 'Sim, eliminar', en: 'Yes, delete', fr: 'Supprimer', es: 'Sí, eliminar' })}
-                loading={deleteAssetMutation.isPending || deleteContentMutation.isPending}
-                onPress={() => {
-                  if (confirmDelete.kind === 'asset') deleteAssetMutation.mutate(confirmDelete.id);
-                  else deleteContentMutation.mutate(confirmDelete.id);
-                }}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                size="sm"
-                variant="secondary"
-                label={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
-                onPress={() => setConfirmDelete(null)}
-              />
-            </View>
-          </View>
-        </Card>
-      ) : null}
+      <ConfirmDeleteModal
+        visible={Boolean(confirmDelete)}
+        title={pickLang(language, {
+          pt: confirmDelete?.kind === 'asset' ? 'Eliminar esta mídia?' : 'Eliminar esta publicação?',
+          en: confirmDelete?.kind === 'asset' ? 'Delete this media?' : 'Delete this post?',
+          fr: confirmDelete?.kind === 'asset' ? 'Supprimer ce média ?' : 'Supprimer cette publication ?',
+          es: confirmDelete?.kind === 'asset' ? '¿Eliminar este archivo?' : '¿Eliminar esta publicación?',
+        })}
+        message={
+          confirmDelete
+            ? pickLang(language, {
+                pt: `Desejas eliminar "${confirmDelete.name}" permanentemente?`,
+                en: `Permanently delete "${confirmDelete.name}"?`,
+                fr: `Supprimer définitivement « ${confirmDelete.name} » ?`,
+                es: `¿Eliminar "${confirmDelete.name}" permanentemente?`,
+              })
+            : undefined
+        }
+        confirmLabel={pickLang(language, { pt: 'Sim, eliminar', en: 'Yes, delete', fr: 'Supprimer', es: 'Sí, eliminar' })}
+        cancelLabel={pickLang(language, { pt: 'Cancelar', en: 'Cancel', fr: 'Annuler', es: 'Cancelar' })}
+        loading={deleteAssetMutation.isPending || deleteContentMutation.isPending}
+        onConfirm={() => {
+          if (!confirmDelete) return;
+          if (confirmDelete.kind === 'asset') deleteAssetMutation.mutate(confirmDelete.id);
+          else deleteContentMutation.mutate(confirmDelete.id);
+        }}
+        onCancel={() => setConfirmDelete(null)}
+      />
 
       {/* TAB 1: FAST MEDIA GRID (Cached ~20KB Thumbnails + Direct Delete) */}
       {tab === 'media' && (
