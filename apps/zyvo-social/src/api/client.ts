@@ -226,12 +226,39 @@ export class ZyvoSocialApiClient {
         fr: 'Trop de requêtes en peu de temps. Patientez quelques secondes et réessayez.',
         es: 'Demasiadas solicitudes en poco tiempo. Espera unos segundos e inténtalo de nuevo.',
       };
+      let extractedError: string | null = null;
+      if (typeof json.message === 'string' && json.message.trim()) {
+        extractedError = json.message.trim();
+      } else if (Array.isArray(json.errors) && json.errors.length > 0) {
+        const parts = (json.errors as Array<Record<string, unknown>>)
+          .slice(0, 3)
+          .map((item) => {
+            const label = typeof item?.account_name === 'string' && item.account_name.trim()
+              ? item.account_name.trim()
+              : typeof item?.platform === 'string' && item.platform.trim()
+                ? item.platform.trim()
+                : '';
+            const msg = typeof item?.message === 'string' ? item.message.trim() : '';
+            if (!msg) return '';
+            return label ? `${label}: ${msg}` : msg;
+          })
+          .filter(Boolean);
+        if (parts.length > 0) {
+          extractedError = parts.join(' | ');
+        }
+      } else if (json.errors && typeof json.errors === 'object') {
+        const firstList = Object.values(json.errors as Record<string, unknown>).find(
+          (v) => Array.isArray(v) && typeof v[0] === 'string' && v[0].trim()
+        ) as string[] | undefined;
+        if (firstList?.[0]) {
+          extractedError = firstList[0].trim();
+        }
+      }
+
       const message =
         response.status === 429
           ? rateLimitMessages[lang]
-          : typeof json.message === 'string' && json.message
-            ? json.message
-            : `Request failed with status ${response.status}`;
+          : extractedError ?? `Request failed with status ${response.status}`;
       throw new ApiError(
         message,
         response.status,

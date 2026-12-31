@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Sparkles, Upload } from 'lucide-react-native';
 import { ApiError } from '../src/api/client';
 import { Button, Card, Chip, Input, PageHeader, Screen, SectionTitle, StateView, StatusBadge } from '../src/components/ui';
+import { useSubscriptionGuard } from '../src/hooks/useSubscriptionGuard';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
@@ -22,6 +23,7 @@ export default function AiImageStudioScreen() {
   const queryClient = useQueryClient();
   const { language, token } = useAuthStore();
   const { colors } = useTheme();
+  const { ensureActiveSubscriptionForUpload } = useSubscriptionGuard();
   const t = getDictionary(language);
 
   const [prompt, setPrompt] = useState('');
@@ -53,6 +55,8 @@ export default function AiImageStudioScreen() {
 
   const uploadMutation = useMutation({
     mutationFn: async () => {
+      const allowed = await ensureActiveSubscriptionForUpload();
+      if (!allowed) return null;
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         quality: 0.75,

@@ -42,6 +42,7 @@ import type {
 } from '@zyvo/social-contracts';
 import { ApiError } from '../src/api/client';
 import { Button, Card, Chip, Input, RefreshIconButton, Screen, StatusBadge } from '../src/components/ui';
+import { useSubscriptionGuard } from '../src/hooks/useSubscriptionGuard';
 import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
@@ -118,6 +119,7 @@ export default function VideoStudioScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { colors } = useTheme();
+  const { ensureActiveSubscriptionForUpload } = useSubscriptionGuard();
   const language = useAuthStore((s) => s.language);
   const t = getDictionary(language);
   const ve = t.videoEngine;
@@ -191,6 +193,8 @@ export default function VideoStudioScreen() {
 
   const uploadMutation = useMutation({
     mutationFn: async () => {
+      const allowed = await ensureActiveSubscriptionForUpload();
+      if (!allowed) return null;
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos'],
         quality: 0.8,

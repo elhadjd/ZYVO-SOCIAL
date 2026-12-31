@@ -21,6 +21,7 @@ import type {
   SmartMediaAsset,
 } from '@zyvo/social-contracts';
 import { Button, Card, Chip, Input, PageHeader, RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
+import { useSubscriptionGuard } from '../../src/hooks/useSubscriptionGuard';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -41,6 +42,7 @@ export default function SmartMediaLibraryScreen() {
   const queryClient = useQueryClient();
   const { language, token } = useAuthStore();
   const { colors, isDark } = useTheme();
+  const { ensureActiveSubscriptionForUpload } = useSubscriptionGuard();
   const pt = language === 'pt';
 
   const [tab, setTab] = useState<LibraryTab>(params.tab === 'contents' ? 'contents' : 'media');
@@ -78,6 +80,8 @@ export default function SmartMediaLibraryScreen() {
 
   const uploadMutation = useMutation({
     mutationFn: async () => {
+      const allowed = await ensureActiveSubscriptionForUpload();
+      if (!allowed) return null;
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         allowsMultipleSelection: true,

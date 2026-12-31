@@ -11,6 +11,7 @@ import type {
   SupportedLanguage,
 } from '@zyvo/social-contracts';
 import { ApiError } from '../api/client';
+import { useSubscriptionGuard } from '../hooks/useSubscriptionGuard';
 import { apiClient, useAuthStore } from '../store/authStore';
 import { radius, spacing, typography } from '../theme/tokens';
 import { useTheme } from '../theme/useTheme';
@@ -157,6 +158,7 @@ export function ProductImageCreativePanel({
   onError,
 }: ProductImageCreativePanelProps) {
   const { colors } = useTheme();
+  const { ensureActiveSubscriptionForUpload } = useSubscriptionGuard();
   const token = useAuthStore((s) => s.token);
   const queryClient = useQueryClient();
   const copy = COPY[language] ?? COPY.pt;
@@ -211,6 +213,8 @@ export function ProductImageCreativePanel({
 
   const uploadPhotoMutation = useMutation({
     mutationFn: async () => {
+      const allowed = await ensureActiveSubscriptionForUpload();
+      if (!allowed) return null;
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         quality: 0.75,
