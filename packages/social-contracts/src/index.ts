@@ -1174,13 +1174,128 @@ export interface DailySubscriptionConnectedNetwork {
   can_publish: boolean;
 }
 
+export interface DailySubscriptionPlanTier {
+  code: string;
+  name: string;
+  daily_posts: number;
+  daily_price_cents: number;
+  daily_price_dollars: number;
+  currency: string;
+  recommended: boolean;
+  daily_replies_limit: number;
+  included_features: string[];
+  supported_networks: SocialPlatform[];
+}
+
+export interface DailySubscriptionEntitlements {
+  content_publishing: boolean;
+  facebook_replies: boolean;
+  instagram_replies: boolean;
+  google_reviews_replies: boolean;
+  auto_reply_allowed: boolean;
+  daily_replies_limit: number;
+  monthly_replies_limit: number | null;
+}
+
+export interface DailySubscriptionAccess {
+  has_active_subscription: boolean;
+  requires_payment_action: boolean;
+  show_plans_modal: boolean;
+  status: DailySubscriptionStatus | 'none';
+}
+
 export interface DailySubscriptionSummary {
   stripe_configured: boolean;
   pricing: DailySubscriptionPricing;
+  plans?: DailySubscriptionPlanTier[];
+  entitlements?: DailySubscriptionEntitlements;
+  subscription_access?: DailySubscriptionAccess;
   subscription: DailySubscriptionRecord | null;
   today_allowance: DailyAllowanceRecord | null;
   connected_networks: DailySubscriptionConnectedNetwork[];
   payments: DailySubscriptionPayment[];
+}
+
+export type EngagementReplyMode = 'manual_approval' | 'automatic';
+export type EngagementTone = 'professional' | 'friendly' | 'elegant' | 'casual' | 'premium' | 'custom';
+export type NegativeReviewPolicy = 'manual_approval' | 'auto_empathetic' | 'escalate_only';
+export type EngagementInteractionStatus =
+  | 'received'
+  | 'processing'
+  | 'awaiting_approval'
+  | 'approved'
+  | 'published'
+  | 'failed'
+  | 'ignored';
+
+export interface SocialEngagementSettingsRecord {
+  id: number;
+  company_id: number;
+  enabled: boolean;
+  facebook_enabled: boolean;
+  instagram_enabled: boolean;
+  google_reviews_enabled: boolean;
+  reply_mode: EngagementReplyMode;
+  facebook_reply_mode: EngagementReplyMode;
+  instagram_reply_mode: EngagementReplyMode;
+  google_reply_mode: EngagementReplyMode;
+  tone: EngagementTone;
+  custom_tone_label: string | null;
+  language: string;
+  custom_instructions: string | null;
+  business_hours: Record<string, unknown> | null;
+  negative_review_policy: NegativeReviewPolicy;
+  negative_review_max_stars: number;
+  spam_filter_enabled: boolean;
+  sensitive_keywords: string[];
+  version: number;
+  last_updated_source: string;
+  last_synced_erp_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SocialEngagementMetrics {
+  comments_needing_reply: number;
+  new_reviews: number;
+  auto_replies_today: number;
+  pending_approval: number;
+  published_total: number;
+  failed_count: number;
+}
+
+export interface SocialEngagementInteractionRecord {
+  id: number;
+  company_id: number;
+  social_account_id: number | null;
+  platform: SocialPlatform;
+  interaction_type: 'comment' | 'review';
+  external_interaction_id: string;
+  external_parent_id: string | null;
+  author_name: string | null;
+  author_handle: string | null;
+  content_text: string | null;
+  star_rating: number | null;
+  sentiment: string | null;
+  is_sensitive: boolean;
+  is_spam: boolean;
+  status: EngagementInteractionStatus;
+  ai_suggested_reply: string | null;
+  final_reply_text: string | null;
+  external_reply_id: string | null;
+  reply_mode_applied: EngagementReplyMode | null;
+  received_at: string | null;
+  approved_at: string | null;
+  published_at: string | null;
+  retry_count: number;
+  last_error: string | null;
+}
+
+export interface SocialEngagementSettingsResponse {
+  settings: SocialEngagementSettingsRecord;
+  entitlements: DailySubscriptionEntitlements;
+  subscription_access: DailySubscriptionAccess;
+  connected_networks: DailySubscriptionConnectedNetwork[];
+  metrics: SocialEngagementMetrics;
 }
 
 

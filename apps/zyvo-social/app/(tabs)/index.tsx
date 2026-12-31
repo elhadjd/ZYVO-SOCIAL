@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -7,10 +7,12 @@ import {
   CalendarCheck,
   CheckCircle2,
   Link2,
+  MessageSquare,
   PlusCircle,
   Sparkles,
   Wallet,
 } from 'lucide-react-native';
+import { SubscriptionPlansModal } from '../../src/components/SubscriptionPlansModal';
 import { RefreshIconButton, Screen, StateView, StatusBadge } from '../../src/components/ui';
 import { getDictionary } from '../../src/i18n/translations';
 import { apiClient, useAuthStore } from '../../src/store/authStore';
@@ -18,11 +20,15 @@ import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { pickLang } from '../../src/utils/formatters';
 
+// Session-scoped flag so the plans modal does not nag repeatedly within the same session
+let plansModalDismissedThisSession = false;
+
 export default function DashboardScreen() {
   const router = useRouter();
   const { company, language } = useAuthStore();
   const { colors } = useTheme();
   const t = getDictionary(language);
+  const [plansModalOpen, setPlansModalOpen] = useState(false);
 
   const dashboardQuery = useQuery({
     queryKey: ['social-dashboard'],
@@ -39,12 +45,31 @@ export default function DashboardScreen() {
     queryFn: () => apiClient.getDailySubscription(),
   });
 
+  const engagementQuery = useQuery({
+    queryKey: ['social-engagement-summary'],
+    queryFn: () => apiClient.getEngagementSummary(),
+  });
+
+  const subAccess = subscriptionQuery.data?.data?.subscription_access;
+  useEffect(() => {
+    if (!subAccess || plansModalDismissedThisSession) return;
+    if (!subAccess.has_active_subscription && (subAccess.show_plans_modal || subAccess.requires_payment_action)) {
+      setPlansModalOpen(true);
+    } else if (subAccess.has_active_subscription) {
+      setPlansModalOpen(false);
+    }
+  }, [subAccess?.has_active_subscription, subAccess?.show_plans_modal, subAccess?.requires_payment_action]);
+
   const isRefreshing =
-    dashboardQuery.isRefetching || autopilotQuery.isRefetching || subscriptionQuery.isRefetching;
+    dashboardQuery.isRefetching ||
+    autopilotQuery.isRefetching ||
+    subscriptionQuery.isRefetching ||
+    engagementQuery.isRefetching;
   const handleRefresh = () => {
     void dashboardQuery.refetch();
     void autopilotQuery.refetch();
     void subscriptionQuery.refetch();
+    void engagementQuery.refetch();
   };
 
   if (dashboardQuery.isLoading) {
@@ -281,6 +306,41 @@ export default function DashboardScreen() {
         <ArrowRight size={18} color={colors.textMuted} />
       </Pressable>
 
+      {/* 4. AI Engagement & Auto Replies Card */}
+      <Pressable
+        onPress={() => {
+          if (subAccess && !subAccess.has_active_subscription) {
+            setPlansModalOpen(true);
+            return;
+          }
+          router.push('/engagement');
+        }}
+        style={({ pressed }) => [
+          styles.actionCard,
+          { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.92 : 1 },
+        ]}
+      >
+        <View style={[styles.iconBox, { backgroundColor: colors.accentSoft }]}>
+          <MessageSquare size={22} color={colors.accent} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[typography.h3, { color: colors.textPrimary }]}>
+            AI Engagement & Auto Replies
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 3 }]}>
+            {engagementQuery.data?.data
+              ? `${engagementQuery.data.data.pending_approval} pending · ${engagementQuery.data.data.new_reviews} reviews · ${engagementQuery.data.data.auto_replies_today} auto today`
+              : pickLang(language, {
+                  pt: 'Respostas IA para Facebook, Instagram e Google Reviews',
+                  en: 'AI replies for Facebook, Instagram & Google Reviews',
+                  fr: 'Réponses IA Facebook, Instagram et avis Google',
+                  es: 'Respuestas IA para Facebook, Instagram y Google Reviews',
+                })}
+          </Text>
+        </View>
+        <ArrowRight size={18} color={colors.textMuted} />
+      </Pressable>
+
       {/* Subtle Connected Accounts Status Footer */}
       <Pressable
         onPress={() => router.push('/(tabs)/accounts')}
@@ -312,6 +372,18 @@ export default function DashboardScreen() {
           {pickLang(language, { pt: 'Gerir', en: 'Manage', fr: 'Gérer', es: 'Gestionar' })}
         </Text>
       </Pressable>
+
+      <SubscriptionPlansModal
+        visible={plansModalOpen}
+        access={subAccess}
+        plans={subscriptionQuery.data?.data?.plans}
+        language={language}
+        onClose={() => {
+          plansModalDismissedThisSession = true;
+          setPlansModalOpen(false);
+        }}
+        onSelectPlan={() => router.push('/subscription')}
+      />
     </Screen>
   );
 }

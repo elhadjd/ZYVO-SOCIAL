@@ -77,6 +77,18 @@ export default function AccountSettingsScreen() {
       title: pickLang(language, { pt: 'Canais & Automação', en: 'Channels & Automation', fr: 'Réseaux & Automatisation', es: 'Canales y Automatización' }),
       items: [
         {
+          label: 'AI Engagement & Auto Replies',
+          sub: pickLang(language, {
+            pt: 'Respostas IA no Facebook, Instagram e Google Reviews',
+            en: 'AI replies for Facebook, Instagram & Google Reviews',
+            fr: 'Réponses IA Facebook, Instagram et avis Google',
+            es: 'Respuestas IA en Facebook, Instagram y Google Reviews',
+          }),
+          icon: Zap,
+          color: colors.accent,
+          route: '/engagement' as const,
+        },
+        {
           label: t.settings.socialAccounts,
           sub: pickLang(language, { pt: 'Google, Facebook, Instagram e TikTok', en: 'Google, Facebook, Instagram & TikTok', fr: 'Google, Facebook, Instagram et TikTok', es: 'Google, Facebook, Instagram y TikTok' }),
           icon: Link2,

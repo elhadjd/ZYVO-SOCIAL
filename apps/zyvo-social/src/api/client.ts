@@ -1193,4 +1193,79 @@ export class ZyvoSocialApiClient {
   }> {
     return this.request('/subscription/payments');
   }
+
+  // AI Engagement & Auto Replies (synced bidirectionally with ZYVO ERP)
+  getEngagementSettings(): Promise<{
+    data: import('@zyvo/social-contracts').SocialEngagementSettingsResponse;
+  }> {
+    return this.request('/engagement/settings');
+  }
+
+  updateEngagementSettings(
+    payload: Partial<import('@zyvo/social-contracts').SocialEngagementSettingsRecord> & {
+      expected_version?: number;
+    }
+  ): Promise<{
+    message: string;
+    data: import('@zyvo/social-contracts').SocialEngagementSettingsRecord;
+  }> {
+    return this.request('/engagement/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getEngagementSummary(): Promise<{
+    data: import('@zyvo/social-contracts').SocialEngagementMetrics;
+  }> {
+    return this.request('/engagement/summary');
+  }
+
+  listEngagementInteractions(params: {
+    platform?: string;
+    status?: string;
+    interaction_type?: 'comment' | 'review';
+    unanswered_only?: boolean;
+  } = {}): Promise<{
+    data: import('@zyvo/social-contracts').SocialEngagementInteractionRecord[];
+  }> {
+    const sp = new URLSearchParams();
+    if (params.platform) sp.set('platform', params.platform);
+    if (params.status) sp.set('status', params.status);
+    if (params.interaction_type) sp.set('interaction_type', params.interaction_type);
+    if (params.unanswered_only) sp.set('unanswered_only', '1');
+    const qs = sp.toString();
+    return this.request(`/engagement/interactions${qs ? `?${qs}` : ''}`);
+  }
+
+  approveEngagementInteraction(
+    interactionId: number,
+    replyText?: string
+  ): Promise<{
+    message: string;
+    data: import('@zyvo/social-contracts').SocialEngagementInteractionRecord;
+  }> {
+    return this.request(`/engagement/interactions/${interactionId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(replyText ? { reply_text: replyText } : {}),
+    });
+  }
+
+  ignoreEngagementInteraction(interactionId: number): Promise<{
+    message: string;
+    data: import('@zyvo/social-contracts').SocialEngagementInteractionRecord;
+  }> {
+    return this.request(`/engagement/interactions/${interactionId}/ignore`, {
+      method: 'POST',
+    });
+  }
+
+  retryEngagementInteraction(interactionId: number): Promise<{
+    message: string;
+    data: import('@zyvo/social-contracts').SocialEngagementInteractionRecord;
+  }> {
+    return this.request(`/engagement/interactions/${interactionId}/retry`, {
+      method: 'POST',
+    });
+  }
 }
