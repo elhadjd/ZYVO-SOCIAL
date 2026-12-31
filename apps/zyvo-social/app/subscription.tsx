@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ExpoLinking from 'expo-linking';
@@ -93,21 +93,33 @@ function statusMeta(
 
 export default function DailySubscriptionScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ status?: string }>();
+  const params = useLocalSearchParams<{ status?: string; daily_posts?: string }>();
   const queryClient = useQueryClient();
   const { language } = useAuthStore();
   const { colors } = useTheme();
 
-  const [selectedDailyPosts, setSelectedDailyPosts] = useState<number>(2);
-  const [recurringConsent, setRecurringConsent] = useState<boolean>(false);
+  const initialPosts = params.daily_posts ? Math.max(1, Number(params.daily_posts) || 2) : 2;
+  const [selectedDailyPosts, setSelectedDailyPosts] = useState<number>(initialPosts);
   const [editDailyPosts, setEditDailyPosts] = useState<number | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState<boolean>(false);
   const [banner, setBanner] = useState<{ tone: 'success' | 'warning' | 'danger'; text: string } | null>(null);
+  const lastRefreshAtRef = useRef<number>(0);
 
   const subQuery = useQuery({
     queryKey: ['social-daily-subscription'],
     queryFn: () => apiClient.getDailySubscription(),
+    staleTime: 60_000,
   });
+
+  // Single debounced refresh (4s cooldown) prevents duplicate bursts & 429 rate limits
+  const safeRefresh = useCallback(async () => {
+    const now = Date.now();
+    if (now - lastRefreshAtRef.current < 4000) {
+      return;
+    }
+    lastRefreshAtRef.current = now;
+    await subQuery.refetch();
+  }, [subQuery]);
 
   const data = subQuery.data?.data;
   const subscription = data?.subscription ?? null;
@@ -133,7 +145,7 @@ export default function DailySubscriptionScreen() {
           es: '¡Pago completado! Sincronizando confirmación oficial de Stripe...',
         }),
       });
-      void subQuery.refetch();
+      void safeRefresh();
     } else if (params.status === 'card_updated') {
       setBanner({
         tone: 'success',
@@ -144,7 +156,7 @@ export default function DailySubscriptionScreen() {
           es: 'Tarjeta actualizada con éxito.',
         }),
       });
-      void subQuery.refetch();
+      void safeRefresh();
     }
   }, [params.status]);
 
@@ -159,15 +171,15 @@ export default function DailySubscriptionScreen() {
     } catch {
       await Linking.openURL(url);
     }
-    await queryClient.invalidateQueries({ queryKey: ['social-daily-subscription'] });
-    await queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    // Single debounced refresh after returning from Stripe browser (zero triple-refetch storm)
+    await safeRefresh();
   };
 
   const checkoutMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (postsCount?: number) =>
       apiClient.startDailySubscriptionCheckout({
-        daily_posts: selectedDailyPosts,
-        confirm_recurring_billing: recurringConsent,
+        daily_posts: postsCount ?? selectedDailyPosts,
+        confirm_recurring_billing: true,
         app_redirect_uri: Platform.OS === 'web' ? undefined : ExpoLinking.createURL('subscription'),
       }),
     onSuccess: async (res) => {
@@ -175,7 +187,6 @@ export default function DailySubscriptionScreen() {
       if (res.data.checkout_url) {
         await openExternalBillingUrl(res.data.checkout_url);
       }
-      await subQuery.refetch();
     },
     onError: (err: Error) => {
       setBanner({ tone: 'danger', text: err.message });
@@ -255,7 +266,7 @@ export default function DailySubscriptionScreen() {
   const presets = pricing.preset_quantities.length > 0 ? pricing.preset_quantities : [1, 2, 3, 4, 5];
 
   return (
-    <Screen refreshing={subQuery.isRefetching} onRefresh={() => void subQuery.refetch()}>
+    <Screen refreshing={subQuery.isRefetching} onRefresh={() => void safeRefresh()}>
       {/* Top Navigation Header */}
       <View style={styles.headerRow}>
         <Pressable
@@ -276,7 +287,7 @@ export default function DailySubscriptionScreen() {
               : 'DAILY SOCIAL SUBSCRIPTION'}
           </Text>
         </View>
-        <RefreshIconButton refreshing={subQuery.isRefetching} onPress={() => void subQuery.refetch()} />
+        <RefreshIconButton refreshing={subQuery.isRefetching} onPress={() => void safeRefresh()} />
       </View>
 
       {/* Feedback Banner */}
@@ -587,180 +598,130 @@ export default function DailySubscriptionScreen() {
               <Button
                 label={pickLang(language, { pt: 'Atualizar Estado', en: 'Refresh Status', fr: 'Actualiser', es: 'Actualizar Estado' })}
                 variant="secondary"
+                size="sm"
                 loading={subQuery.isRefetching}
-                onPress={() => void subQuery.refetch()}
+                onPress={() => void safeRefresh()}
               />
             </Card>
           ) : null}
 
-          <View style={[styles.heroCard, { backgroundColor: colors.navy }]}>
-            <View style={styles.aiPill}>
-              <Sparkles size={13} color="#FFFFFF" />
-              <Text style={styles.aiPillText}>DAILY SOCIAL SUBSCRIPTION</Text>
+          {/* Compact Above-the-Fold 1-Tap Plan Selector (No Scrolling Needed) */}
+          <Card style={{ gap: spacing.sm }}>
+            <View>
+              <Text style={[typography.h2, { color: colors.textPrimary }]}>
+                {pickLang(language, {
+                  pt: 'Escolha o plano e ative com 1 clique',
+                  en: 'Pick a plan & activate in 1 tap',
+                  fr: 'Choisissez un forfait et activez en 1 clic',
+                  es: 'Elige tu plan y actívalo en 1 clic',
+                })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                {pickLang(language, {
+                  pt: 'Posts diários + Respostas IA · IG, FB, TikTok e Google · Cancele quando quiser',
+                  en: 'Daily AI posts + Smart Replies · IG, FB, TikTok & Google · Cancel anytime',
+                  fr: 'Posts IA quotidiens + Réponses IA · IG, FB, TikTok et Google · Sans engagement',
+                  es: 'Posts IA diarios + Respuestas IA · IG, FB, TikTok y Google · Cancela cuando quieras',
+                })}
+              </Text>
             </View>
-            <Text style={[typography.display, { color: '#FFFFFF', marginTop: spacing.md }]}>
-              Keep your business active on social media. Every day. Automatically.
-            </Text>
-            <Text style={[typography.body, { color: 'rgba(255,255,255,0.78)', marginTop: 8 }]}>
-              {pickLang(language, {
-                pt: 'Escolha quantas publicações pretende por dia. A ZYVO cria, adapta e publica nas suas redes ligadas todos os dias.',
-                en: 'Pick how many daily posts you want. ZYVO creates, adapts, and publishes across your connected networks every day.',
-                fr: 'Choisissez le nombre de publications quotidiennes. ZYVO crée, adapte et publie sur vos réseaux chaque jour.',
-                es: 'Elige cuántas publicaciones diarias deseas. ZYVO crea, adapta y publica en tus redes cada día.',
-              })}
-            </Text>
-          </View>
 
-          {/* Preset Selector 1–5 Posts Daily */}
-          <Card>
-            <Text style={[typography.h3, { color: colors.textPrimary }]}>
-              {pickLang(language, { pt: 'Escolha o seu plano diário', en: 'Choose your daily plan', fr: 'Choisissez votre forfait quotidien', es: 'Elige tu plan diario' })}
-            </Text>
-            <View style={{ gap: spacing.xs }}>
+            {/* Compact 2-Column Plan Grid */}
+            <View style={styles.planGrid}>
               {presets.map((qty) => {
                 const selected = selectedDailyPosts === qty;
                 const price = qty * unitPrice;
+                const isPopular = qty === 2;
                 return (
                   <Pressable
                     key={qty}
                     onPress={() => setSelectedDailyPosts(qty)}
                     style={[
-                      styles.presetRow,
+                      styles.planTile,
                       {
                         borderColor: selected ? colors.accent : colors.border,
                         backgroundColor: selected ? colors.accentSoft : colors.surface,
                       },
                     ]}
                   >
-                    <View style={styles.rowCenter}>
-                      <View
-                        style={[
-                          styles.radioOuter,
-                          { borderColor: selected ? colors.accent : colors.border },
-                        ]}
-                      >
-                        {selected ? <View style={[styles.radioInner, { backgroundColor: colors.accent }]} /> : null}
-                      </View>
+                    <View style={styles.rowBetween}>
                       <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                        {qty} {qty === 1 ? 'Post Daily' : 'Posts Daily'}
+                        {qty} {qty === 1 ? pickLang(language, { pt: 'Post/dia', en: 'Post/day', fr: 'Post/jour', es: 'Post/día' }) : pickLang(language, { pt: 'Posts/dia', en: 'Posts/day', fr: 'Posts/jour', es: 'Posts/día' })}
                       </Text>
+                      {isPopular ? (
+                        <StatusBadge
+                          label={pickLang(language, { pt: 'Popular', en: 'Popular', fr: 'Populaire', es: 'Popular' })}
+                          tone="accent"
+                        />
+                      ) : selected ? (
+                        <CheckCircle2 size={16} color={colors.accent} />
+                      ) : null}
                     </View>
-                    <Text style={[typography.h3, { color: selected ? colors.accent : colors.textPrimary }]}>
-                      {formatMoney(price, pricing.currency)}/day
+                    <Text style={[typography.h2, { color: selected ? colors.accent : colors.textPrimary, marginTop: 4 }]}>
+                      {formatMoney(price, pricing.currency)}
+                      <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                        /{pickLang(language, { pt: 'dia', en: 'day', fr: 'jour', es: 'día' })}
+                      </Text>
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
 
-            {/* Custom Quantity Stepper */}
-            <View style={[styles.customStepperWrap, { borderTopColor: colors.border }]}>
-              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            {/* Compact Inline Custom Quantity Stepper */}
+            <View style={[styles.inlineStepperRow, { borderTopColor: colors.border }]}>
+              <Text style={[typography.caption, { color: colors.textSecondary, flex: 1 }]}>
                 {pickLang(language, {
-                  pt: `Ou personalize (${pricing.min_daily_posts}–${pricing.max_daily_posts} publicações/dia)`,
-                  en: `Or customize (${pricing.min_daily_posts}–${pricing.max_daily_posts} posts/day)`,
-                  fr: `Ou personnalisez (${pricing.min_daily_posts}–${pricing.max_daily_posts} posts/jour)`,
-                  es: `O personaliza (${pricing.min_daily_posts}–${pricing.max_daily_posts} posts/día)`,
+                  pt: `Personalizar (${pricing.min_daily_posts}–${pricing.max_daily_posts}/dia)`,
+                  en: `Custom (${pricing.min_daily_posts}–${pricing.max_daily_posts}/day)`,
+                  fr: `Personnaliser (${pricing.min_daily_posts}–${pricing.max_daily_posts}/j)`,
+                  es: `Personalizar (${pricing.min_daily_posts}–${pricing.max_daily_posts}/día)`,
                 })}
               </Text>
-              <View style={styles.stepperRow}>
+              <View style={styles.rowCenter}>
                 <Pressable
                   onPress={() => setSelectedDailyPosts((q) => Math.max(pricing.min_daily_posts, q - 1))}
-                  style={[styles.stepperBtn, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
+                  style={[styles.stepperBtnSm, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
                 >
-                  <Minus size={18} color={colors.textPrimary} />
+                  <Minus size={15} color={colors.textPrimary} />
                 </Pressable>
-                <Text style={[typography.h2, { color: colors.textPrimary }]}>{selectedDailyPosts}</Text>
+                <Text style={[typography.h3, { color: colors.textPrimary, minWidth: 26, textAlign: 'center' }]}>
+                  {selectedDailyPosts}
+                </Text>
                 <Pressable
                   onPress={() => setSelectedDailyPosts((q) => Math.min(pricing.max_daily_posts, q + 1))}
-                  style={[styles.stepperBtn, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
+                  style={[styles.stepperBtnSm, { borderColor: colors.border, backgroundColor: colors.surfaceSubtle }]}
                 >
-                  <Plus size={18} color={colors.textPrimary} />
+                  <Plus size={15} color={colors.textPrimary} />
                 </Pressable>
               </View>
             </View>
-          </Card>
 
-          {/* Commercial Summary Box */}
-          <Card style={{ borderColor: colors.accent }}>
-            <Text style={[typography.micro, { color: colors.accent }]}>
-              {selectedDailyPosts} {selectedDailyPosts === 1 ? 'POST EVERY DAY' : 'POSTS EVERY DAY'}
-            </Text>
-            <Text style={[typography.display, { color: colors.textPrimary }]}>
-              {formatMoney(selectedDailyTotal, pricing.currency)} / day
-            </Text>
-            <Text style={[typography.caption, { color: colors.textSecondary }]}>
-              Billed automatically every day. Cancel anytime.
-            </Text>
+            {/* Immediate 1-Tap Checkout CTA — Always Above the Fold */}
+            <Button
+              label={pickLang(language, {
+                pt: `Subscrever Agora — ${formatMoney(selectedDailyTotal, pricing.currency)}/dia`,
+                en: `Subscribe Now — ${formatMoney(selectedDailyTotal, pricing.currency)}/day`,
+                fr: `S'abonner — ${formatMoney(selectedDailyTotal, pricing.currency)}/jour`,
+                es: `Suscribirme — ${formatMoney(selectedDailyTotal, pricing.currency)}/día`,
+              })}
+              variant="spark"
+              disabled={!data.stripe_configured}
+              loading={checkoutMutation.isPending}
+              onPress={() => checkoutMutation.mutate(selectedDailyPosts)}
+            />
 
-            <View style={{ gap: 6, marginTop: spacing.xs }}>
-              <View style={styles.rowCenter}>
-                <Check size={15} color={colors.success} />
-                <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                  {pickLang(language, {
-                    pt: `Próxima cobrança após ativação: ${tomorrowDate}`,
-                    en: `Next billing date after activation: ${tomorrowDate}`,
-                    fr: `Prochaine facturation après activation : ${tomorrowDate}`,
-                    es: `Próximo cobro tras activación: ${tomorrowDate}`,
-                  })}
-                </Text>
-              </View>
-              <View style={styles.rowCenter}>
-                <Check size={15} color={colors.success} />
-                <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                  {pickLang(language, {
-                    pt: 'Redes incluídas: Instagram, Facebook, TikTok e Google Business Profile',
-                    en: 'Covered networks: Instagram, Facebook, TikTok & Google Business Profile',
-                    fr: 'Réseaux inclus : Instagram, Facebook, TikTok et Google Business Profile',
-                    es: 'Redes incluidas: Instagram, Facebook, TikTok y Google Business Profile',
-                  })}
-                </Text>
-              </View>
-              <View style={styles.rowCenter}>
-                <ShieldCheck size={15} color={colors.accent} />
-                <Text style={[typography.caption, { color: colors.textPrimary }]}>
-                  {pickLang(language, {
-                    pt: 'Pagamento seguro via Stripe. Sem armazenamento de dados do cartão.',
-                    en: 'Secured by Stripe. Card details are never stored on our servers.',
-                    fr: 'Sécurisé par Stripe. Aucune donnée bancaire stockée.',
-                    es: 'Seguro con Stripe. Nunca guardamos los datos de tu tarjeta.',
-                  })}
-                </Text>
-              </View>
-            </View>
-
-            {/* Explicit Recurring Billing Authorization Checkbox */}
-            <Pressable
-              onPress={() => setRecurringConsent((prev) => !prev)}
-              style={[styles.consentRow, { backgroundColor: colors.surfaceSubtle }]}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  {
-                    borderColor: recurringConsent ? colors.accent : colors.border,
-                    backgroundColor: recurringConsent ? colors.accent : 'transparent',
-                  },
-                ]}
-              >
-                {recurringConsent ? <Check size={13} color="#FFFFFF" /> : null}
-              </View>
-              <Text style={[typography.caption, { color: colors.textPrimary, flex: 1 }]}>
+            <View style={styles.rowCenter}>
+              <ShieldCheck size={14} color={colors.accent} />
+              <Text style={[typography.micro, { color: colors.textSecondary, flex: 1 }]}>
                 {pickLang(language, {
-                  pt: `Autorizo a cobrança automática recorrente de ${formatMoney(selectedDailyTotal, pricing.currency)} por dia até eu cancelar.`,
-                  en: `I authorize automatic daily recurring billing of ${formatMoney(selectedDailyTotal, pricing.currency)}/day until I cancel.`,
-                  fr: `J'autorise le prélèvement quotidien automatique de ${formatMoney(selectedDailyTotal, pricing.currency)}/jour jusqu'à annulation.`,
-                  es: `Autorizo el cobro diario recurrente automático de ${formatMoney(selectedDailyTotal, pricing.currency)}/día hasta cancelar.`,
+                  pt: `Cobrança automática diária (${formatMoney(selectedDailyTotal, pricing.currency)}/dia, próximo: ${tomorrowDate}) via Stripe. Cancele quando quiser.`,
+                  en: `Billed automatically (${formatMoney(selectedDailyTotal, pricing.currency)}/day, next: ${tomorrowDate}) via Stripe. Cancel anytime.`,
+                  fr: `Facturation quotidienne automatique (${formatMoney(selectedDailyTotal, pricing.currency)}/jour, prochain : ${tomorrowDate}) via Stripe. Annulez à tout moment.`,
+                  es: `Cobro automático diario (${formatMoney(selectedDailyTotal, pricing.currency)}/día, próximo: ${tomorrowDate}) vía Stripe. Cancela cuando quieras.`,
                 })}
               </Text>
-            </Pressable>
-
-            <Button
-              label="START MY SUBSCRIPTION"
-              disabled={!recurringConsent || !data.stripe_configured}
-              loading={checkoutMutation.isPending}
-              onPress={() => checkoutMutation.mutate()}
-            />
+            </View>
           </Card>
         </>
       )}
@@ -888,6 +849,34 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     borderTopWidth: 1,
     gap: spacing.xs,
+  },
+  planGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  planTile: {
+    width: '48.5%',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 11,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+  },
+  inlineStepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    gap: spacing.sm,
+  },
+  stepperBtnSm: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stepperRow: {
     flexDirection: 'row',

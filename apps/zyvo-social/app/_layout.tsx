@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../src/api/client';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { useSocialRealtimeSync } from '../src/hooks/useSocialRealtimeSync';
 import { useAuthStore } from '../src/store/authStore';
 import { useTheme } from '../src/theme/useTheme';
 
@@ -30,6 +31,7 @@ const queryClient = new QueryClient({
 });
 
 function AuthNavigationGate() {
+  useSocialRealtimeSync();
   const { token, hydrated, restoreSession } = useAuthStore();
   const { colors, isDark } = useTheme();
   const segments = useSegments();
