@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Bookmark,
   Film,
@@ -40,6 +40,22 @@ function formatDuration(sec?: number | null): string | null {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function extractHttpUrl(value?: string | null): string | null {
+  const raw = (value ?? '').trim();
+  if (!raw) return null;
+  const match = raw.match(/https?:\/\/[^\s<>"')]+/i);
+  if (!match) return null;
+  return match[0].replace(/[.,;:!?]+$/, '');
+}
+
+function extractHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').toUpperCase();
+  } catch {
+    return 'ZYVO';
+  }
+}
+
 export function PlatformMockup({
   platform,
   brandName,
@@ -58,6 +74,12 @@ export function PlatformMockup({
   const initial = (brandName || 'Z').charAt(0).toUpperCase();
   const isVideo = mediaType === 'video';
   const durationLabel = formatDuration(durationSeconds);
+  const ctaUrl = extractHttpUrl(cta);
+  const openCta = () => {
+    if (ctaUrl) {
+      void Linking.openURL(ctaUrl).catch(() => {});
+    }
+  };
   const imgSource = imageUri
     ? authHeaders
       ? { uri: imageUri, headers: authHeaders }
@@ -192,10 +214,12 @@ export function PlatformMockup({
             <Text style={{ fontWeight: '700' }}>{handle.replace(/^@/, '')} </Text>
             {caption}
           </Text>
-          {cta ? (
-            <View style={[styles.igCtaBar, { backgroundColor: colors.accentSoft }]}>
-              <Text style={[typography.caption, { color: colors.accent, fontWeight: '600' }]}>{cta}</Text>
-            </View>
+          {ctaUrl ? (
+            <Pressable onPress={openCta} style={[styles.igCtaBar, { backgroundColor: colors.accentSoft }]}>
+              <Text style={[typography.caption, { color: colors.accent, fontWeight: '600' }]} numberOfLines={1}>
+                {ctaUrl}
+              </Text>
+            </Pressable>
           ) : null}
         </View>
       </View>
@@ -225,18 +249,22 @@ export function PlatformMockup({
 
         <View style={styles.fbMediaBox}>{renderMedia('Post Visual', false)}</View>
 
-        {cta ? (
-          <View style={[styles.fbCtaStrip, { backgroundColor: colors.surfaceSubtle }]}>
+        {ctaUrl ? (
+          <Pressable onPress={openCta} style={[styles.fbCtaStrip, { backgroundColor: colors.surfaceSubtle }]}>
             <View style={{ flex: 1 }}>
-              <Text style={[typography.micro, { color: colors.textMuted }]}>ZYVO COMMERCIAL</Text>
+              <Text style={[typography.micro, { color: colors.textMuted }]} numberOfLines={1}>
+                {extractHost(ctaUrl)}
+              </Text>
               <Text style={[typography.h3, { color: colors.textPrimary }]} numberOfLines={1}>
                 {brandName}
               </Text>
             </View>
             <View style={styles.fbCtaBtn}>
-              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>{cta}</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>
+                {ctaUrl.includes('/products/') ? 'Ver produto' : 'Abrir link'}
+              </Text>
             </View>
-          </View>
+          </Pressable>
         ) : null}
 
         <View style={[styles.fbFooter, { borderTopColor: colors.border }]}>
@@ -278,9 +306,13 @@ export function PlatformMockup({
         <View style={{ padding: spacing.md, gap: spacing.sm }}>
           <Text style={[typography.micro, { color: '#1A73E8' }]}>NOVIDADE LOCAL</Text>
           <Text style={[typography.body, { color: colors.textPrimary }]}>{caption}</Text>
-          <View style={styles.gbpBtn}>
-            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>{cta || 'Saiba mais'}</Text>
-          </View>
+          {ctaUrl ? (
+            <Pressable onPress={openCta} style={styles.gbpBtn}>
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
+                {ctaUrl.includes('/products/') ? 'Ver produto' : 'Saiba mais'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     );

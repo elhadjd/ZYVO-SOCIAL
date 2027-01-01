@@ -622,6 +622,20 @@ export default function ContentEditorScreen() {
               onChangeText={setHashtagsText}
               placeholder="#negocio, #novidade"
             />
+
+            <Input
+              label={pickLang(language, {
+                pt: 'Chamada para ação (link automático)',
+                en: 'Call to action (automatic link)',
+                fr: 'Appel à l’action (lien automatique)',
+                es: 'Llamada a la acción (enlace automático)',
+              })}
+              value={cta}
+              onChangeText={setCta}
+              autoCapitalize="none"
+              keyboardType="url"
+              placeholder="https://marketplace.zyvoerp.com/..."
+            />
           </Card>
 
           <Button
