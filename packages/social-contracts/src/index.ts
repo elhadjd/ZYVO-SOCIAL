@@ -99,6 +99,13 @@ export interface SocialBrandProfile {
   primary_color: string;
   secondary_color: string;
   accent_color: string;
+  background_color?: string | null;
+  brand_colors?: {
+    primary: string;
+    secondary: string;
+    accent: string;
+    background: string;
+  };
   website_url: string | null;
   default_cta: string | null;
   default_hashtags: string[];

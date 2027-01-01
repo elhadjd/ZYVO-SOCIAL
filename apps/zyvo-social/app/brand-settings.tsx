@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import type { SupportedLanguage, ToneOfVoice } from '@zyvo/social-contracts';
@@ -9,9 +9,37 @@ import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
-import { formatToneLabel } from '../src/utils/formatters';
+import { formatToneLabel, pickLang } from '../src/utils/formatters';
 
 const TONES: ToneOfVoice[] = ['professional', 'friendly', 'bold', 'luxury', 'educational', 'playful'];
+
+type ColorRole = 'primary' | 'secondary' | 'accent' | 'background';
+
+const PRESET_PALETTES: Array<{
+  name: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+  background: string;
+}> = [
+  { name: 'ZYVO Indigo', primary: '#2563EB', secondary: '#0F172A', accent: '#06B6D4', background: '#F8FAFC' },
+  { name: 'Midnight Gold', primary: '#121216', secondary: '#1E293B', accent: '#D97706', background: '#FAF9F6' },
+  { name: 'Emerald Fresh', primary: '#059669', secondary: '#064E3B', accent: '#10B981', background: '#F0FDF4' },
+  { name: 'Terracotta', primary: '#C2410C', secondary: '#292524', accent: '#F59E0B', background: '#FFFBEB' },
+  { name: 'Royal Violet', primary: '#5E48FF', secondary: '#1E1B4B', accent: '#EC4899', background: '#F5F3FF' },
+  { name: 'Rose Studio', primary: '#E11D48', secondary: '#1F2937', accent: '#FB7185', background: '#FFF1F2' },
+];
+
+const QUICK_SWATCHES = [
+  '#2563EB', '#5E48FF', '#0F172A', '#121216',
+  '#059669', '#06B6D4', '#D97706', '#C2410C',
+  '#E11D48', '#EC4899', '#F8FAFC', '#FAF9F6',
+];
+
+function normalizeHex(input: string, fallback: string): string {
+  const clean = input.trim().toUpperCase();
+  return /^#[0-9A-F]{6}$/.test(clean) ? clean : fallback;
+}
 
 export default function BrandSettingsScreen() {
   const router = useRouter();
@@ -35,8 +63,11 @@ export default function BrandSettingsScreen() {
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [defaultCta, setDefaultCta] = useState('');
   const [hashtagsText, setHashtagsText] = useState('');
-  const [primaryColor, setPrimaryColor] = useState('#121216');
-  const [accentColor, setAccentColor] = useState('#5E48FF');
+  const [primaryColor, setPrimaryColor] = useState('#2563EB');
+  const [secondaryColor, setSecondaryColor] = useState('#0F172A');
+  const [accentColor, setAccentColor] = useState('#06B6D4');
+  const [backgroundColor, setBackgroundColor] = useState('#F8FAFC');
+  const [activeColorRole, setActiveColorRole] = useState<ColorRole>('primary');
   const [isOnlineOnly, setIsOnlineOnly] = useState(false);
   const [showAddressInContent, setShowAddressInContent] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -55,11 +86,29 @@ export default function BrandSettingsScreen() {
     setWebsiteUrl(p.website_url ?? '');
     setDefaultCta(p.default_cta ?? '');
     setHashtagsText((p.default_hashtags ?? []).join(', '));
-    setPrimaryColor(p.primary_color || '#121216');
-    setAccentColor(p.accent_color || '#5E48FF');
+    setPrimaryColor(p.brand_colors?.primary || p.primary_color || '#2563EB');
+    setSecondaryColor(p.brand_colors?.secondary || p.secondary_color || '#0F172A');
+    setAccentColor(p.brand_colors?.accent || p.accent_color || '#06B6D4');
+    setBackgroundColor(p.brand_colors?.background || p.background_color || '#F8FAFC');
     setIsOnlineOnly(Boolean(p.is_online_only));
     setShowAddressInContent(p.is_online_only ? false : Boolean(p.show_address_in_content));
   }, [brandQuery.data]);
+
+  const activeHexValue =
+    activeColorRole === 'primary'
+      ? primaryColor
+      : activeColorRole === 'secondary'
+        ? secondaryColor
+        : activeColorRole === 'accent'
+          ? accentColor
+          : backgroundColor;
+
+  const setActiveHexValue = (val: string) => {
+    if (activeColorRole === 'primary') setPrimaryColor(val);
+    else if (activeColorRole === 'secondary') setSecondaryColor(val);
+    else if (activeColorRole === 'accent') setAccentColor(val);
+    else setBackgroundColor(val);
+  };
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -71,6 +120,10 @@ export default function BrandSettingsScreen() {
         target_audience: audience.trim() || null,
         tone_of_voice: tone,
         default_language: defaultLanguage,
+        primary_color: normalizeHex(primaryColor, '#2563EB'),
+        secondary_color: normalizeHex(secondaryColor, '#0F172A'),
+        accent_color: normalizeHex(accentColor, '#06B6D4'),
+        background_color: normalizeHex(backgroundColor, '#F8FAFC'),
         website_url: websiteUrl.trim() || null,
         default_cta: defaultCta.trim() || null,
         default_hashtags: hashtagsText.split(',').map((s) => s.trim()).filter(Boolean),
@@ -110,8 +163,8 @@ export default function BrandSettingsScreen() {
       />
 
       {/* Brand Identity Preview Banner */}
-      <View style={[styles.brandBanner, { backgroundColor: primaryColor }]}>
-        <View style={[styles.brandMark, { backgroundColor: accentColor }]}>
+      <View style={[styles.brandBanner, { backgroundColor: normalizeHex(secondaryColor, '#0F172A') }]}>
+        <View style={[styles.brandMark, { backgroundColor: normalizeHex(primaryColor, '#2563EB') }]}>
           <Text style={styles.brandMarkLetter}>{(brandName || 'Z').charAt(0).toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1 }}>
@@ -119,10 +172,127 @@ export default function BrandSettingsScreen() {
           <Text style={[typography.caption, { color: '#B8B7C2' }]}>{tagline || industry || 'Identidade Visual ZYVO'}</Text>
         </View>
         <View style={styles.swatches}>
-          <View style={[styles.swatch, { backgroundColor: primaryColor, borderColor: '#FFFFFF' }]} />
-          <View style={[styles.swatch, { backgroundColor: accentColor, borderColor: '#FFFFFF' }]} />
+          <View style={[styles.swatch, { backgroundColor: normalizeHex(primaryColor, '#2563EB'), borderColor: '#FFFFFF' }]} />
+          <View style={[styles.swatch, { backgroundColor: normalizeHex(accentColor, '#06B6D4'), borderColor: '#FFFFFF' }]} />
+          <View style={[styles.swatch, { backgroundColor: normalizeHex(backgroundColor, '#F8FAFC'), borderColor: '#FFFFFF' }]} />
         </View>
       </View>
+
+      {/* Brand Color Palette Card (Bidirectionally synced with ERP Marketing Inteligente) */}
+      <Card>
+        <View style={{ gap: 4 }}>
+          <Text style={[typography.h3, { color: colors.textPrimary }]}>
+            {pickLang(appLang, {
+              pt: 'Paleta de cores da marca',
+              en: 'Brand color palette',
+              fr: 'Palette de couleurs de la marque',
+              es: 'Paleta de colores de la marca',
+            })}
+          </Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            {pickLang(appLang, {
+              pt: 'Usada pela IA na criação de imagens e designs. Sincronizada automaticamente com o Marketing Inteligente.',
+              en: 'Used by AI when creating visuals and designs. Automatically synced with central AI Marketing.',
+              fr: "Utilisée par l'IA pour vos visuels. Synchronisée automatiquement avec le Marketing Intelligent.",
+              es: 'Usada por la IA al crear imágenes y diseños. Sincronizada automáticamente con Marketing Inteligente.',
+            })}
+          </Text>
+        </View>
+
+        {/* Preset Palettes */}
+        <View style={{ gap: 6 }}>
+          <Text style={[typography.micro, { color: colors.textMuted }]}>
+            {pickLang(appLang, { pt: 'PALETAS PRONTAS', en: 'QUICK PALETTES', fr: 'PALETTES RAPIDES', es: 'PALETAS RÁPIDAS' })}
+          </Text>
+          <View style={styles.presetGrid}>
+            {PRESET_PALETTES.map((preset) => {
+              const isSelected =
+                normalizeHex(primaryColor, '').toUpperCase() === preset.primary &&
+                normalizeHex(accentColor, '').toUpperCase() === preset.accent;
+              return (
+                <Pressable
+                  key={preset.name}
+                  onPress={() => {
+                    setPrimaryColor(preset.primary);
+                    setSecondaryColor(preset.secondary);
+                    setAccentColor(preset.accent);
+                    setBackgroundColor(preset.background);
+                  }}
+                  style={[
+                    styles.presetCard,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: isSelected ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.presetDots}>
+                    <View style={[styles.presetDot, { backgroundColor: preset.primary }]} />
+                    <View style={[styles.presetDot, { backgroundColor: preset.secondary }]} />
+                    <View style={[styles.presetDot, { backgroundColor: preset.accent }]} />
+                  </View>
+                  <Text style={[typography.micro, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {preset.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* 4 Color Roles */}
+        <View style={styles.chipWrap}>
+          {(
+            [
+              { key: 'primary', label: pickLang(appLang, { pt: 'Primária', en: 'Primary', fr: 'Primaire', es: 'Primaria' }), hex: primaryColor },
+              { key: 'secondary', label: pickLang(appLang, { pt: 'Secundária', en: 'Secondary', fr: 'Secondaire', es: 'Secundaria' }), hex: secondaryColor },
+              { key: 'accent', label: pickLang(appLang, { pt: 'Destaque', en: 'Accent', fr: 'Accent', es: 'Acento' }), hex: accentColor },
+              { key: 'background', label: pickLang(appLang, { pt: 'Fundo', en: 'Background', fr: 'Fond', es: 'Fondo' }), hex: backgroundColor },
+            ] as Array<{ key: ColorRole; label: string; hex: string }>
+          ).map((role) => (
+            <Chip
+              key={role.key}
+              label={`${role.label} · ${role.hex}`}
+              selected={activeColorRole === role.key}
+              onPress={() => setActiveColorRole(role.key)}
+            />
+          ))}
+        </View>
+
+        {/* Swatch Grid + Custom HEX */}
+        <View style={styles.swatchGrid}>
+          {QUICK_SWATCHES.map((hex) => {
+            const active = normalizeHex(activeHexValue, '') === hex;
+            return (
+              <Pressable
+                key={hex}
+                onPress={() => setActiveHexValue(hex)}
+                style={[
+                  styles.colorPickDot,
+                  {
+                    backgroundColor: hex,
+                    borderColor: active ? colors.accent : colors.borderStrong,
+                    borderWidth: active ? 3 : 1,
+                  },
+                ]}
+              />
+            );
+          })}
+        </View>
+
+        <Input
+          label={pickLang(appLang, {
+            pt: 'Código HEX personalizado',
+            en: 'Custom HEX code',
+            fr: 'Code HEX personnalisé',
+            es: 'Código HEX personalizado',
+          })}
+          value={activeHexValue}
+          onChangeText={setActiveHexValue}
+          autoCapitalize="characters"
+          placeholder="#2563EB"
+        />
+      </Card>
 
       <Card>
         {aiError ? <Text style={[typography.caption, { color: colors.danger }]}>{aiError}</Text> : null}
@@ -347,5 +517,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  presetCard: {
+    width: '31%',
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    padding: spacing.sm,
+    gap: 6,
+  },
+  presetDots: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  presetDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+  },
+  swatchGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  colorPickDot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
   },
 });
