@@ -17,7 +17,7 @@ function formatAmount(amount: number, currency: string, language: 'pt' | 'en' | 
 
 export default function WalletScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ topup?: string; message?: string }>();
+  const params = useLocalSearchParams<{ topup?: string; reason?: string; message?: string }>();
   const queryClient = useQueryClient();
   const language = useAuthStore((s) => s.language);
   const { colors } = useTheme();
@@ -52,8 +52,17 @@ export default function WalletScreen() {
         tone: 'danger',
         text: params.message || (language === 'pt' ? 'Não foi possível concluir a recarga.' : 'Could not complete top-up.'),
       });
+    } else if (params.reason === 'insufficient_credits') {
+      setFeedback({
+        tone: 'warning',
+        text:
+          params.message ||
+          (language === 'pt'
+            ? 'Os teus créditos IA acabaram. Carrega créditos abaixo para continuar a criar conteúdos.'
+            : 'Your AI credits ran out. Top up credits below to continue creating content.'),
+      });
     }
-  }, [params.topup, params.message]);
+  }, [params.topup, params.reason, params.message]);
 
   const topupMutation = useMutation({
     mutationFn: () => openTokenizedWalletTopup('/wallet', language),

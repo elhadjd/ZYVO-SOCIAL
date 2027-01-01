@@ -33,6 +33,7 @@ import { apiClient, useAuthStore } from '../src/store/authStore';
 import { getSecureItem, setSecureItem } from '../src/store/storage';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { handleBillingErrorRedirect } from '../src/utils/walletTopup';
 import { buildSmartSchedulePresets, pickLang } from '../src/utils/formatters';
 
 const LAST_DEST_KEY = 'zyvo_social_last_destinations';
@@ -189,7 +190,10 @@ export default function ContentEditorScreen() {
         setStep(2);
       }
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
+      setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message);
+    },
   });
 
   const regenImageMutation = useMutation({
@@ -209,7 +213,10 @@ export default function ContentEditorScreen() {
       setFeedback(pt ? 'Nova imagem IA gerada e anexada.' : 'New AI image generated and attached.');
       void queryClient.invalidateQueries({ queryKey: ['social-content', contentId] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
+      setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message);
+    },
   });
 
   const autoFillFromAssetMutation = useMutation({
@@ -239,7 +246,10 @@ export default function ContentEditorScreen() {
       void queryClient.invalidateQueries({ queryKey: ['social-contents'] });
       void queryClient.invalidateQueries({ queryKey: ['social-assets'] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
+      setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message);
+    },
   });
 
   const batchPublishMutation = useMutation({
@@ -273,7 +283,10 @@ export default function ContentEditorScreen() {
       void queryClient.invalidateQueries({ queryKey: ['social-publications'] });
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message),
+    onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
+      setErrorMsg(err instanceof ApiError ? err.message : (err as Error).message);
+    },
   });
 
   const retrySingleMutation = useMutation({

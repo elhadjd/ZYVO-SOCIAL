@@ -20,7 +20,7 @@ import { apiClient, useAuthStore } from '../../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { formatCreditsCompact, formatToneLabel, pickLang } from '../../src/utils/formatters';
-import { openTokenizedWalletTopup } from '../../src/utils/walletTopup';
+import { handleBillingErrorRedirect, openTokenizedWalletTopup } from '../../src/utils/walletTopup';
 
 const ALL_PLATFORMS: SocialPlatform[] = [
   'instagram_professional',
@@ -103,6 +103,7 @@ export default function UnifiedAiStudioScreen() {
       router.push({ pathname: '/editor', params: { id: String(res.data.id) } });
     },
     onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
       if (err instanceof ApiError) {
         setErrorBanner({ message: err.message, topupUrl: err.isInsufficientBalance ? err.topupUrl : undefined });
       } else {
@@ -128,6 +129,7 @@ export default function UnifiedAiStudioScreen() {
       void queryClient.invalidateQueries({ queryKey: ['social-wallet'] });
     },
     onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
       if (err instanceof ApiError) {
         setErrorBanner({ message: err.message, topupUrl: err.isInsufficientBalance ? err.topupUrl : undefined });
       } else {

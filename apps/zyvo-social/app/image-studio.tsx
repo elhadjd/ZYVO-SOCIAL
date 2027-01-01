@@ -11,6 +11,7 @@ import { getDictionary } from '../src/i18n/translations';
 import { apiClient, useAuthStore } from '../src/store/authStore';
 import { radius, shadows, spacing, typography } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
+import { handleBillingErrorRedirect } from '../src/utils/walletTopup';
 
 const SIZES = [
   { key: '1024x1024', label: '1:1 Feed' },
@@ -49,6 +50,7 @@ export default function AiImageStudioScreen() {
       void queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
     },
     onError: (err) => {
+      if (handleBillingErrorRedirect(err, router)) return;
       setErrorMessage(err instanceof ApiError ? err.message : (err as Error).message);
     },
   });
