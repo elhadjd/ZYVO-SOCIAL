@@ -218,6 +218,29 @@ export default function DailySubscriptionScreen() {
     },
   });
 
+  const resumeMutation = useMutation({
+    mutationFn: () => apiClient.resumeDailySubscription(),
+    onSuccess: async (res) => {
+      setShowCancelConfirm(false);
+      setBanner({
+        tone: 'success',
+        text:
+          res.message ||
+          pickLang(language, {
+            pt: 'Assinatura reativada! O cancelamento foi desfeito e as publicações diárias continuam normalmente.',
+            en: 'Subscription reactivated! Cancellation has been undone and your daily publishing will continue.',
+            fr: 'Abonnement réactivé ! L’annulation a été annulée et vos publications quotidiennes continuent.',
+            es: '¡Suscripción reactivada! Se anuló la cancelación y tus publicaciones diarias continuarán.',
+          }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['social-daily-subscription'] });
+      await queryClient.invalidateQueries({ queryKey: ['social-dashboard'] });
+    },
+    onError: (err: Error) => {
+      setBanner({ tone: 'danger', text: err.message });
+    },
+  });
+
   const cardUpdateMutation = useMutation({
     mutationFn: () =>
       apiClient.createDailySubscriptionCardUpdate(
@@ -519,7 +542,7 @@ export default function DailySubscriptionScreen() {
             </Card>
           ) : null}
 
-          {/* Cancel Subscription Section */}
+          {/* Cancel or Reactivate Subscription Section */}
           {!subscription.cancel_at_period_end ? (
             <Card>
               {!showCancelConfirm ? (
@@ -541,10 +564,10 @@ export default function DailySubscriptionScreen() {
                   </Text>
                   <Text style={[typography.caption, { color: colors.textSecondary }]}>
                     {pickLang(language, {
-                      pt: `Nenhuma nova cobrança será efetuada após ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. O seu histórico será preservado.`,
-                      en: `No further charges will be made after ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. Your history is preserved.`,
-                      fr: `Aucun autre prélèvement après le ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. Votre historique est conservé.`,
-                      es: `No se realizarán más cobros después del ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. Tu historial se conservará.`,
+                      pt: `Nenhuma nova cobrança será efetuada após ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. Pode reativar antes dessa data se mudar de ideias.`,
+                      en: `No further charges will be made after ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. You can reactivate anytime before then if you change your mind.`,
+                      fr: `Aucun autre prélèvement après le ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. Vous pouvez réactiver avant cette date.`,
+                      es: `No se realizarán más cobros después del ${formatDateShort(subscription.current_period_end || subscription.next_billing_at, language)}. Puedes reactivar antes de esa fecha.`,
                     })}
                   </Text>
                   <View style={styles.actionRow}>
@@ -567,13 +590,70 @@ export default function DailySubscriptionScreen() {
                 </View>
               )}
             </Card>
-          ) : null}
+          ) : (
+            <Card style={{ backgroundColor: colors.warningBg, borderColor: colors.warning, gap: spacing.sm }}>
+              <View style={styles.rowCenter}>
+                <AlertTriangle size={18} color={colors.warning} />
+                <Text style={[typography.h3, { color: colors.textPrimary, flex: 1 }]}>
+                  {pickLang(language, {
+                    pt: 'Cancelamento agendado — ainda pode reativar',
+                    en: 'Cancellation scheduled — you can still reactivate',
+                    fr: 'Annulation programmée — réactivation possible',
+                    es: 'Cancelación programada — aún puedes reactivar',
+                  })}
+                </Text>
+              </View>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {pickLang(language, {
+                  pt: `O seu plano permanece ativo até ${formatDateShort(subscription.ends_at || subscription.current_period_end, language)}. Se mudou de ideias, desfaça o cancelamento abaixo sem qualquer cobrança extra hoje.`,
+                  en: `Your plan stays active until ${formatDateShort(subscription.ends_at || subscription.current_period_end, language)}. Changed your mind? Undo cancellation below with no extra charge today.`,
+                  fr: `Votre forfait reste actif jusqu’au ${formatDateShort(subscription.ends_at || subscription.current_period_end, language)}. Annulez la résiliation ci-dessous sans frais supplémentaires aujourd’hui.`,
+                  es: `Tu plan sigue activo hasta el ${formatDateShort(subscription.ends_at || subscription.current_period_end, language)}. ¿Cambiaste de opinión? Reactiva abajo sin cargos extra hoy.`,
+                })}
+              </Text>
+              <Button
+                label={pickLang(language, {
+                  pt: 'Reativar Assinatura Agora',
+                  en: 'Reactivate Subscription Now',
+                  fr: 'Réactiver mon abonnement',
+                  es: 'Reactivar Suscripción Ahora',
+                })}
+                variant="spark"
+                loading={resumeMutation.isPending}
+                onPress={() => resumeMutation.mutate()}
+              />
+            </Card>
+          )}
         </>
       ) : (
         /* ================================================================= */
         /* STATE B: DAILY SOCIAL SUBSCRIPTION (Commercial Signup Flow)        */
         /* ================================================================= */
         <>
+          {subscription && subscription.status === 'canceled' ? (
+            <Card style={{ backgroundColor: colors.surfaceSubtle, borderColor: colors.accent, gap: spacing.xs }}>
+              <View style={styles.rowCenter}>
+                <Sparkles size={18} color={colors.accent} />
+                <Text style={[typography.h3, { color: colors.textPrimary, flex: 1 }]}>
+                  {pickLang(language, {
+                    pt: 'A sua assinatura anterior foi cancelada',
+                    en: 'Your previous subscription was canceled',
+                    fr: 'Votre abonnement précédent a été annulé',
+                    es: 'Tu suscripción anterior fue cancelada',
+                  })}
+                </Text>
+              </View>
+              <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                {pickLang(language, {
+                  pt: 'Pode assinar novamente quando quiser — basta escolher quantas publicações por dia pretende abaixo.',
+                  en: 'You can subscribe again anytime — just pick how many daily posts you want below.',
+                  fr: 'Vous pouvez vous réabonner à tout moment en choisissant votre forfait ci-dessous.',
+                  es: 'Puedes suscribirte nuevamente cuando quieras eligiendo tu plan abajo.',
+                })}
+              </Text>
+            </Card>
+          ) : null}
+
           {isPendingConfirmation ? (
             <Card style={{ backgroundColor: colors.warningBg, borderColor: colors.warning }}>
               <View style={styles.rowCenter}>
@@ -699,12 +779,21 @@ export default function DailySubscriptionScreen() {
 
             {/* Immediate 1-Tap Checkout CTA — Always Above the Fold */}
             <Button
-              label={pickLang(language, {
-                pt: `Subscrever Agora — ${formatMoney(selectedDailyTotal, pricing.currency)}/dia`,
-                en: `Subscribe Now — ${formatMoney(selectedDailyTotal, pricing.currency)}/day`,
-                fr: `S'abonner — ${formatMoney(selectedDailyTotal, pricing.currency)}/jour`,
-                es: `Suscribirme — ${formatMoney(selectedDailyTotal, pricing.currency)}/día`,
-              })}
+              label={
+                subscription?.status === 'canceled'
+                  ? pickLang(language, {
+                      pt: `Assinar Novamente — ${formatMoney(selectedDailyTotal, pricing.currency)}/dia`,
+                      en: `Subscribe Again — ${formatMoney(selectedDailyTotal, pricing.currency)}/day`,
+                      fr: `Se réabonner — ${formatMoney(selectedDailyTotal, pricing.currency)}/jour`,
+                      es: `Suscribirme de Nuevo — ${formatMoney(selectedDailyTotal, pricing.currency)}/día`,
+                    })
+                  : pickLang(language, {
+                      pt: `Subscrever Agora — ${formatMoney(selectedDailyTotal, pricing.currency)}/dia`,
+                      en: `Subscribe Now — ${formatMoney(selectedDailyTotal, pricing.currency)}/day`,
+                      fr: `S'abonner — ${formatMoney(selectedDailyTotal, pricing.currency)}/jour`,
+                      es: `Suscribirme — ${formatMoney(selectedDailyTotal, pricing.currency)}/día`,
+                    })
+              }
               variant="spark"
               disabled={!data.stripe_configured}
               loading={checkoutMutation.isPending}

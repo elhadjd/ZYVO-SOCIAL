@@ -1259,6 +1259,16 @@ export class ZyvoSocialApiClient {
     });
   }
 
+  resumeDailySubscription(): Promise<{
+    message: string;
+    data: { subscription: import('@zyvo/social-contracts').DailySubscriptionRecord };
+  }> {
+    return this.request('/subscription/resume', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
   createDailySubscriptionCardUpdate(appRedirectUri?: string): Promise<{
     data: { url: string; mode: 'billing_portal' | 'setup_checkout' };
   }> {

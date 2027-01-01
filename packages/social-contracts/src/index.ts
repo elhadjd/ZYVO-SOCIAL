@@ -1148,6 +1148,8 @@ export interface DailySubscriptionRecord {
   current_period_end: string | null;
   next_billing_at: string | null;
   cancel_at_period_end: boolean;
+  can_resume?: boolean;
+  can_resubscribe?: boolean;
   canceled_at: string | null;
   ends_at: string | null;
   failed_payment_count: number;
