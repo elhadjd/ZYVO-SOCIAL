@@ -145,6 +145,8 @@ export default function PlatformPreviewScreen() {
         handle={`@${(company?.name || 'zyvosocial').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'zyvosocial'}`}
         caption={captionText}
         cta={contentData?.call_to_action}
+        ctaActionType={(contentData?.metadata?.cta_action_type as string | undefined) ?? null}
+        language={language}
         imageUri={imageUri}
         mediaType={isVideo ? 'video' : 'image'}
         videoUri={videoStreamUrl}

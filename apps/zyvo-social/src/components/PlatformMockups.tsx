@@ -25,6 +25,8 @@ export interface PlatformMockupProps {
   handle: string;
   caption: string;
   cta?: string | null;
+  ctaActionType?: string | null;
+  language?: 'pt' | 'en' | 'fr' | 'es';
   imageUri?: string | null;
   mediaType?: 'image' | 'video';
   videoUri?: string | null;
@@ -56,12 +58,41 @@ function extractHost(url: string): string {
   }
 }
 
+function resolveCtaButtonLabel(
+  ctaUrl: string,
+  actionType?: string | null,
+  language: 'pt' | 'en' | 'fr' | 'es' = 'pt'
+): string {
+  const normalized = (actionType ?? '').toUpperCase();
+  const isService = normalized === 'BOOK' || ctaUrl.includes('/services/');
+  const isProduct = !isService && (normalized === 'SHOP' || normalized === 'ORDER' || ctaUrl.includes('/products/'));
+
+  if (isService) {
+    if (language === 'en') return 'Book now';
+    if (language === 'fr') return 'Réserver maintenant';
+    if (language === 'es') return 'Reservar ahora';
+    return 'Agendar agora';
+  }
+  if (isProduct) {
+    if (language === 'en') return 'Buy now';
+    if (language === 'fr') return 'Acheter maintenant';
+    if (language === 'es') return 'Comprar ahora';
+    return 'Comprar agora';
+  }
+  if (language === 'en') return 'Learn more';
+  if (language === 'fr') return 'En savoir plus';
+  if (language === 'es') return 'Saber más';
+  return 'Saber mais';
+}
+
 export function PlatformMockup({
   platform,
   brandName,
   handle,
   caption,
   cta,
+  ctaActionType,
+  language = 'pt',
   imageUri,
   mediaType = 'image',
   videoUri,
@@ -75,6 +106,7 @@ export function PlatformMockup({
   const isVideo = mediaType === 'video';
   const durationLabel = formatDuration(durationSeconds);
   const ctaUrl = extractHttpUrl(cta);
+  const ctaButtonLabel = ctaUrl ? resolveCtaButtonLabel(ctaUrl, ctaActionType, language) : '';
   const openCta = () => {
     if (ctaUrl) {
       void Linking.openURL(ctaUrl).catch(() => {});
@@ -216,8 +248,8 @@ export function PlatformMockup({
           </Text>
           {ctaUrl ? (
             <Pressable onPress={openCta} style={[styles.igCtaBar, { backgroundColor: colors.accentSoft }]}>
-              <Text style={[typography.caption, { color: colors.accent, fontWeight: '600' }]} numberOfLines={1}>
-                {ctaUrl}
+              <Text style={[typography.caption, { color: colors.accent, fontWeight: '700' }]} numberOfLines={1}>
+                {ctaButtonLabel} →
               </Text>
             </Pressable>
           ) : null}
@@ -261,7 +293,7 @@ export function PlatformMockup({
             </View>
             <View style={styles.fbCtaBtn}>
               <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>
-                {ctaUrl.includes('/products/') ? 'Ver produto' : 'Abrir link'}
+                {ctaButtonLabel}
               </Text>
             </View>
           </Pressable>
@@ -309,7 +341,7 @@ export function PlatformMockup({
           {ctaUrl ? (
             <Pressable onPress={openCta} style={styles.gbpBtn}>
               <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
-                {ctaUrl.includes('/products/') ? 'Ver produto' : 'Saiba mais'}
+                {ctaButtonLabel}
               </Text>
             </Pressable>
           ) : null}

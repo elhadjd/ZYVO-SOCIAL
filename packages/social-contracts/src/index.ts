@@ -219,6 +219,9 @@ export interface SocialContent {
     product_price?: number | null;
     target_platforms?: SocialPlatform[];
     suggested_image_prompt?: string | null;
+    cta_url?: string | null;
+    cta_source?: string | null;
+    cta_action_type?: string | null;
   } | null;
   platform_adaptations?: Partial<Record<SocialPlatform, PlatformAdaptation>> | null;
   variations?: ContentVariation[] | null;
